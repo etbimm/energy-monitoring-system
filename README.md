@@ -1,96 +1,177 @@
-# EMS - Energy Monitoring System
+# Energy Monitoring System (EMS)
 
-Dashboard monitoring energi untuk 18 power meter di Java Wood Pellet.
+EMS adalah aplikasi pemantauan energi untuk Java Wood Pellet. Sistem membaca
+power meter melalui Modbus TCP atau simulator, menyimpan telemetry di
+PostgreSQL/TimescaleDB, lalu menyajikannya melalui dashboard web dan API.
 
-## Alur Data
+## Fitur
 
-```
-Power Meter --Modbus TCP via gateway (mode modbus)--> Acquisition worker
-Simulator -------------------------------------------> Acquisition worker
-Acquisition worker --telemetry + status-------------> MQTT Broker (Mosquitto)
-MQTT Broker --telemetry-----------------------------> Backend API (FastAPI)
-PostgreSQL / TimescaleDB --konfigurasi meter aktif-> Acquisition worker
-Backend API --pembacaan, alarm, pengguna, agregat---> PostgreSQL / TimescaleDB
-Frontend (Next.js) --REST + WebSocket, wajib login--> Backend API
-```
+- Ringkasan energi, pemantauan real-time, histori dan ekspor CSV.
+- Power quality per meter/per fasa, status perangkat, alarm, dan acknowledge.
+- Pengelolaan akun, perangkat, ambang alarm, serta audit log untuk admin.
+- Akuisisi Modbus TCP dengan profil register per model atau simulator tanpa
+  perangkat fisik.
+- API REST dan WebSocket dengan autentikasi sesi.
+- Agregasi histori, kompresi dan retensi data time-series.
 
-## Struktur Folder
+## Arsitektur
 
-```
-ems/
-|- frontend/     Dashboard Next.js (REST API + WebSocket)
-|- backend/      FastAPI + worker akuisisi Modbus
-|- database/     SQL init PostgreSQL/TimescaleDB
-|- mqtt/         Konfigurasi Mosquitto
-|- docs/         Dokumentasi arsitektur & data model
-`- scripts/      Utilitas
-```
+```text
+Power meter --Modbus TCP--> Acquisition worker --MQTT QoS 1--> Backend API
+                                  ^                                |
+Simulator -----------------------|                                +--> REST / WebSocket
+                                                                   |
+                                     PostgreSQL + TimescaleDB <----+
 
-## Menjalankan Backend + Database + MQTT
-
-```bash
-docker compose up --build
+Frontend Next.js (dijalankan terpisah) --REST + WebSocket--> Backend API
+Redis (internal) --pembatasan percobaan login bersama lintas worker--> Backend
 ```
 
-| Service | URL |
-|---|---|
-| API + Swagger | http://localhost:4000/docs |
-| PostgreSQL | localhost:5432 (user/db `ems`) |
-| MQTT | localhost:1883 (wajib login: `MQTT_USERNAME`/`MQTT_PASSWORD`, default `ems`/`ems-mqtt`) |
+`docker compose` menjalankan database, Redis, Mosquitto, backend API, dan
+acquisition worker. Frontend dijalankan terpisah. Worker memuat ulang daftar
+perangkat aktif dari database setiap 60 detik; perangkat pada gateway yang
+sama dipoll berurutan, sedangkan gateway berbeda dapat dipoll paralel. Backend
+mengolah telemetry MQTT, menyimpan pembacaan, mengevaluasi alarm, dan
+mempublikasikan pembaruan real-time. Status online/offline ditentukan backend
+dari waktu telemetry terakhir.
 
-Mode akuisisi default: `simulator` (tanpa hardware). Set `ACQUISITION_MODE=modbus` di `.env` untuk poll meter sungguhan.
+## Prasyarat
 
-## Login dan Hak Akses
+- Docker dan Docker Compose.
+- Node.js/npm untuk menjalankan frontend.
+- Python 3.12 untuk menjalankan backend atau tes secara lokal (sama dengan
+  versi yang digunakan image backend).
 
-Semua halaman dashboard dan endpoint data wajib login. Akun dibuat oleh admin
-(tidak ada registrasi publik). Ada dua role:
+## Menjalankan layanan
 
-| Fitur | Viewer | Admin |
-|---|:-:|:-:|
-| Overview, Real-time, History, Power Quality, Devices, Alarms (lihat) | ✅ | ✅ |
-| Acknowledge alarm | ❌ | ✅ |
-| Kelola akun (tambah, ubah role, nonaktifkan, hapus, reset password) | ❌ | ✅ |
-| Kelola device (tambah, edit, nonaktifkan) | ❌ | ✅ |
-| Kelola ambang alarm | ❌ | ✅ |
-| Audit log | ❌ | ✅ |
-| Ganti password sendiri | ✅ | ✅ |
+1. Buat `.env` dari contoh:
 
-1. Isi `JWT_SECRET` di `.env` (string acak >= 32 karakter). `docker compose`
-   menjalankan backend dengan `ENVIRONMENT=production`, sehingga backend akan
-   **gagal start** bila `JWT_SECRET` kosong atau kurang dari 32 karakter. Untuk
-   pengembangan lokal tanpa secret, set `ENVIRONMENT=development`.
-   Lalu jalankan `docker compose up -d --build backend`.
-2. Buat admin pertama (password diketik di terminal, tidak tersimpan di repo):
-
-   ```bash
-   docker compose exec backend python -m app.cli create-admin
+   ```powershell
+   Copy-Item .env.example .env
    ```
 
-3. Login di dashboard, lalu buat akun lain lewat menu **Admin > Kelola Akun**.
+2. Isi `.env` sebelum menjalankan Compose:
+   - Atur password yang kuat dan berbeda untuk
+     `MQTT_BACKEND_PASSWORD`, `MQTT_ACQUISITION_PASSWORD`, dan
+     `MQTT_HEALTH_PASSWORD`.
+   - Isi `JWT_SECRET` dengan string acak minimal 32 karakter. Contoh generator:
 
-Lupa password admin: `docker compose exec backend python -m app.cli reset-password --username <nama>`.
+     ```powershell
+     python -c "import secrets; print(secrets.token_urlsafe(48))"
+     ```
 
-Sesi disimpan sebagai JWT di cookie httpOnly (`SameSite=Lax`). Karena itu
-**frontend dan backend harus diakses lewat host yang sama** (mis. keduanya
-`localhost`, atau keduanya `192.168.1.10`). Bila `NEXT_PUBLIC_API_URL` tidak
-diisi, frontend otomatis memakai host halaman dengan port 4000. Akses dari
-perangkat lain di LAN juga butuh origin tersebut di `CORS_ORIGINS`.
+   - Ganti `POSTGRES_PASSWORD` dari nilai lokal bawaannya, khususnya untuk
+     lingkungan selain development. `.env` tidak boleh dimasukkan ke Git.
 
-Device yang dinonaktifkan tidak lagi dibaca akuisisi (paling lambat 60 detik)
-dan tidak tampil di dashboard, tetapi riwayat datanya tetap tersimpan.
+3. Bangun dan jalankan layanan:
 
-Model meter di luar daftar bisa ditambahkan lewat pilihan **Lainnya** (isi merek
-dan nama model). Model seperti ini belum punya peta register Modbus, sehingga
-belum terbaca di mode `modbus` dan tampil offline (ditandai "Belum didukung").
-Agar terbaca, tambahkan profilnya di `backend/app/acquisition/profiles.py`
-(`PROFILES` dan `MODEL_CATALOG`) dengan nama model yang sama persis.
+   ```bash
+   docker compose up -d --build
+   ```
 
-Kolom **Peran** dan **Jalur** juga punya pilihan **Lainnya**. Hanya peran
-`Incoming` yang dihitung ke total daya dan energi pabrik; peran lain (mis.
-Genset, Solar PV) tampil di dashboard tetapi tidak ikut total. Jalur hanya
-informasi: akuisisi selalu membaca lewat Modbus TCP ke Host:Port device.
+| Service | Alamat dari host | Keterangan |
+|---|---|---|
+| Backend API / Swagger | `http://localhost:4000` / `http://localhost:4000/docs` | Port dapat diubah dengan `BACKEND_PORT`. |
+| PostgreSQL/TimescaleDB | `localhost:5432` | Database default `ems`; dapat diubah dengan variabel `POSTGRES_*`. |
+| Mosquitto MQTT | `localhost:1883` | Hanya terikat ke loopback secara default; gunakan kredensial MQTT pada `.env`. |
+| Redis | Tidak dipublikasikan ke host | Dipakai untuk health check dan pembatasan percobaan login. |
+| Frontend | `http://localhost:3000` | Jalankan terpisah; lihat bagian frontend. |
 
-## Menjalankan Frontend
+Compose menjalankan backend dengan `ENVIRONMENT=production` secara default.
+Backend tidak akan start bila `JWT_SECRET` kosong atau kurang dari 32 karakter.
+Port MQTT hanya dibuka pada `127.0.0.1` secara default; jangan publikasikan ke
+jaringan tanpa menyiapkan perlindungan transport yang sesuai. Redis tidak
+dipublikasikan ke host.
+
+Periksa status layanan dan API:
+
+```bash
+docker compose ps
+curl http://localhost:4000/health
+```
+
+Health check melaporkan kondisi database, MQTT, dan Redis. Login memerlukan
+Redis; bila Redis tidak tersedia, endpoint login gagal secara eksplisit dan
+health check menandai layanan tidak sehat.
+
+## Login dan hak akses
+
+Tidak ada registrasi publik. Setelah layanan berjalan, buat admin pertama:
+
+```bash
+docker compose exec backend python -m app.cli create-admin
+```
+
+Password dimasukkan melalui prompt terminal dan tidak disimpan di repository.
+Login ke dashboard, lalu buat akun lain di menu **Admin > Kelola Akun**.
+Untuk mereset password admin:
+
+```bash
+docker compose exec backend python -m app.cli reset-password --username <nama>
+```
+
+| Hak akses | Viewer | Admin |
+|---|:-:|:-:|
+| Overview, Real-time, History, Power Quality, Devices, dan melihat Alarms | Ya | Ya |
+| Acknowledge alarm | Tidak | Ya |
+| Kelola akun, perangkat, dan ambang alarm | Tidak | Ya |
+| Lihat audit log | Tidak | Ya |
+| Ganti password sendiri | Ya | Ya |
+
+Sesi memakai JWT di cookie `httpOnly` (`SameSite=Lax`). Halaman monitoring,
+endpoint data, dan WebSocket memerlukan login; health check dan endpoint
+autentikasi tersedia untuk keperluan masing-masing tanpa sesi. Admin pertama
+dikelola melalui CLI. Perubahan password, role, atau status akun dapat
+mengakhiri sesi pengguna terkait.
+
+Frontend dan backend harus diakses menggunakan hostname yang sama, misalnya
+keduanya melalui `localhost` atau keduanya melalui `192.168.1.10`, agar cookie
+sesi dapat digunakan. Untuk akses LAN, tambahkan origin frontend ke
+`CORS_ORIGINS`. Jika aplikasi menggunakan HTTPS, aktifkan `COOKIE_SECURE=true`.
+
+Pembatasan login memakai Redis dalam jendela 15 menit: maksimum 5 kegagalan
+per pasangan IP/akun, 20 per IP, 10 per akun, dan 10.000 secara global.
+
+## Akuisisi dan perangkat
+
+Mode default adalah `ACQUISITION_MODE=simulator`; telemetry sintetis mengalir
+melalui jalur MQTT dan backend yang sama tanpa membutuhkan meter fisik. Untuk
+membaca meter sungguhan:
+
+1. Atur `ACQUISITION_MODE=modbus` di `.env`, lalu jalankan ulang acquisition:
+
+   ```bash
+   docker compose up -d --build acquisition
+   ```
+
+2. Pastikan setiap perangkat aktif memiliki `modbus_host`, `modbus_port`,
+   `modbus_address`, serta model yang sesuai di halaman **Admin > Kelola
+   Device** atau database.
+3. Verifikasi alamat gateway, slave ID, konektivitas jaringan, dan mapping
+   register meter sebelum menggunakan data sebagai pembacaan operasional.
+
+Profil Modbus yang tersedia saat ini:
+
+- SIEMENS PAC3220
+- LOVATO DMG510
+- CEWE Elite440
+- ACREL AMC96
+- WEIDMULLER EM220
+
+Model yang dipilih sebagai **Lainnya** dapat dicatat pada inventaris, tetapi
+belum dapat dibaca pada mode Modbus sampai profil register-nya ditambahkan.
+Tambahkan model dengan nama yang sama ke `PROFILES` dan `MODEL_CATALOG` di
+`backend/app/acquisition/profiles.py`. Perangkat yang dinonaktifkan berhenti
+dipoll setelah daftar perangkat dimuat ulang (maksimal sekitar 60 detik);
+riwayat pembacaannya tetap tersimpan.
+
+Role perangkat yang umum adalah `incoming`, `outcoming`, dan `distribution`.
+Hanya meter `incoming` yang dijumlahkan sebagai total daya dan energi sistem;
+role lain tetap tersedia untuk pemantauan per meter. Pilihan **Lainnya** untuk
+role atau jalur merupakan metadata. Jalur fisik tidak mengganti protokol
+akuisisi: worker tetap membaca melalui Modbus TCP ke host dan port perangkat.
+
+## Menjalankan frontend
 
 ```bash
 cd frontend
@@ -98,81 +179,140 @@ npm install
 npm run dev
 ```
 
-Buka http://localhost:3000
+Buka `http://localhost:3000`. Secara default frontend mengakses API pada port
+4000 di hostname yang sama dengan halaman. Atur `NEXT_PUBLIC_API_URL` jika API
+berada pada origin lain. WebSocket menggunakan alamat API dengan skema `ws://`
+atau `wss://`; atur `NEXT_PUBLIC_WS_URL` hanya jika alamat WebSocket berbeda.
+Untuk akses LAN, host frontend dan backend harus cocok seperti penjelasan
+cookie di atas.
 
-Frontend mengambil data dari API backend. Secara default API URL adalah
-`http://localhost:4000`; atur `NEXT_PUBLIC_API_URL` sebelum menjalankan
-frontend jika backend berada di host/port lain. WebSocket menggunakan URL yang
-sama dengan skema `ws://`; atur `NEXT_PUBLIC_WS_URL` hanya jika endpoint WS
-berbeda. Jika backend belum tersedia atau belum memiliki data meter, dashboard
-menampilkan pesan error dan **tidak** menampilkan angka palsu.
+Tanpa konfigurasi demo, kegagalan API atau ketiadaan data ditampilkan sebagai
+error/keadaan kosong—frontend tidak mengarang pembacaan. Untuk presentasi
+tanpa backend, aktifkan `NEXT_PUBLIC_DEMO_MODE=true` sebelum menjalankan atau
+membangun frontend; UI akan menandai data fixture sebagai **Mode demo**.
+Mode simulator berbeda: ia membutuhkan layanan backend, database, dan MQTT,
+serta mengirim telemetry sintetis melalui sistem.
 
-Untuk presentasi tanpa backend sama sekali, aktifkan data mock frontend secara
-eksplisit dengan `NEXT_PUBLIC_DEMO_MODE=true` (ditandai **Mode demo** di UI).
-Untuk data dummy yang mengalir lewat backend, gunakan `ACQUISITION_MODE=simulator`.
+## API dan notifikasi
 
-## Migrasi Database
+- Dokumentasi interaktif: `http://localhost:4000/docs`.
+- Health check publik: `GET /health`.
+- Data monitoring: `/api/devices`, `/api/readings`, `/api/energy`,
+  `/api/summary/today`, dan `/api/alarms` (memerlukan login).
+- Alarm: `POST /api/alarms/{id}/acknowledge` (admin).
+- WebSocket real-time: `/ws` (memerlukan cookie sesi).
+- Endpoint debug `POST /internal/ingest` tidak tersedia kecuali
+  `INGEST_API_KEY` diisi; bila diaktifkan, request wajib mengirim header
+  `X-API-Key`.
+
+Pelaporan insiden dan notifikasi Telegram nonaktif secara default
+(`ERROR_REPORTING_ENABLED=false`). Untuk mengaktifkannya, isi
+`TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID`, atur
+`ERROR_REPORTING_ENABLED=true`, lalu jalankan ulang backend dan acquisition.
+Notifikasi alarm critical memakai fasilitas reporter yang sama, sehingga
+notifikasi tersebut juga nonaktif saat sakelar ini `false`. Lihat
+[README backend](backend/README.md) untuk detail perilaku, konfigurasi, dan
+batasan notifikasi.
+
+Alarm baru aktif setelah kondisi abnormal bertahan sekitar 30 detik dan
+dibersihkan setelah kondisi normal bertahan sekitar 30 detik. Status perangkat
+berubah menjadi warning setelah tidak ada telemetry lebih dari 30 detik dan
+critical/offline setelah lebih dari 180 detik. Nilai ambang alarm dapat
+dikelola admin; rincian aturan ada di [Inventaris Perhitungan](docs/calculations.md).
+
+## Database dan migrasi
+
+Untuk volume database baru, Compose menjalankan SQL dari `database/init/`:
+extension, skema, dan seed awal 18 perangkat. Host Modbus di data seed adalah
+placeholder dan harus disesuaikan dengan instalasi aktual.
 
 File di `database/init/` hanya dijalankan saat volume database pertama kali
-dibuat. Untuk database yang sudah berjalan, jalankan file di
-`database/migrations/` yang belum pernah diterapkan secara berurutan, misalnya:
+dibuat. Untuk database lama, **jangan jalankan ulang** file migrasi yang sudah
+diterapkan. Periksa versi skema terlebih dahulu, lalu jalankan hanya migrasi
+yang masih diperlukan secara berurutan dari `database/migrations/`:
+
+`001-daily-energy-wib.sql` → `002-notification-state.sql` →
+`003-aggregates-compression-retention.sql` →
+`004-auth-device-management.sql` →
+`005-device-role-transport-lainnya.sql` → `006-alarm-settings.sql` →
+`007-lovato-capabilities.sql` → `008-amc96-capabilities.sql` →
+`009-elite440-kvah-register.sql`.
+
+Contoh (jalankan dari root repository di Bash/Git Bash; sesuaikan nama user
+dan database bila berbeda):
 
 ```bash
-docker exec -i ems-db-1 psql -U ems -d ems < database/migrations/001-daily-energy-wib.sql
-docker exec -i ems-db-1 psql -U ems -d ems < database/migrations/002-notification-state.sql
-docker exec -i ems-db-1 psql -U ems -d ems < database/migrations/003-aggregates-compression-retention.sql
-docker exec -i ems-db-1 psql -U ems -d ems < database/migrations/004-auth-device-management.sql
-docker exec -i ems-db-1 psql -U ems -d ems < database/migrations/005-device-role-transport-lainnya.sql
-docker exec -i ems-db-1 psql -U ems -d ems < database/migrations/006-alarm-settings.sql
+docker compose exec -T db psql -U ems -d ems -v ON_ERROR_STOP=1 < database/migrations/001-daily-energy-wib.sql
 ```
 
-Migrasi SQL `001`–`006` adalah riwayat legacy dan tidak boleh dijalankan ulang
-pada database yang sudah menerapkannya. Setelah skema database mencapai versi
-tersebut, aktifkan pencatatan Alembic (revisi baseline ini tidak mengubah skema):
+Ulangi hanya untuk berkas yang belum diterapkan dan tetap ikuti urutan
+migrasinya. Setelah database baru diinisialisasi dari `database/init/` atau
+database lama sudah mencapai skema legacy yang sesuai, catat baseline
+Alembic satu kali—revisi baseline ini tidak mengubah skema:
 
 ```bash
 docker compose exec backend alembic upgrade head
 ```
 
-Migrasi skema baru selanjutnya dibuat dan ditinjau sebagai revisi Alembic.
-Untuk menghasilkan revisi dari dalam container sekaligus menyimpan berkasnya
-ke workspace:
+Perubahan skema baru selanjutnya dibuat sebagai revisi Alembic dan ditinjau
+sebelum diterapkan. Contoh membuat revisi dari container serta menyimpan
+berkasnya ke workspace:
 
 ```bash
 docker compose run --rm -v ./backend:/app backend alembic revision --autogenerate -m "deskripsi perubahan"
+docker compose exec backend alembic upgrade head
 ```
 
-Tinjau dan lengkapi revisi, terutama untuk objek TimescaleDB yang tidak selalu
-dapat dideteksi autogenerate, lalu terapkan dengan
-`docker compose exec backend alembic upgrade head`. Jangan mengubah urutan atau
-menghapus revisi yang sudah diterapkan.
+Tinjau dan lengkapi revisi, terutama untuk objek TimescaleDB yang mungkin tidak
+terdeteksi autogenerate. Jangan mengubah urutan atau menghapus revisi yang
+sudah diterapkan.
 
-Kebijakan penyimpanan: data mentah (`readings`, `phase_readings`) dikompresi
-setelah 7 hari dan dihapus setelah 90 hari. Grafik dan total energi dibaca dari
-continuous aggregate yang disimpan permanen. Rentang energi pendek menggunakan
-`readings_1min`; rentang tanggal panjang menggunakan `daily_energy` untuk hari
-lengkap terbaru dan `readings_15min` untuk tepi rentang / energi semu. Query raw
-dibatasi 7 hari dan setiap respons time series maksimal 20.000 titik.
+Data mentah `readings` dan `phase_readings` dikompresi setelah 7 hari dan
+dihapus setelah 90 hari. Continuous aggregate dipertahankan untuk histori.
+Query raw dibatasi 7 hari dan setiap respons time-series dibatasi maksimal
+20.000 titik. Hari operasional dan agregasi harian memakai zona waktu
+`Asia/Jakarta` (WIB). Histori energi pendek dibaca dari agregat 1 menit;
+rentang panjang memakai agregat harian untuk hari lengkap dan agregat 15 menit
+untuk tepi rentang. Untuk detail sumber data dan perhitungan, lihat
+[Inventaris Perhitungan](docs/calculations.md) dan [Data Model](docs/data-model.md).
 
-## Status
+Untuk membuat backup database saat service aktif:
 
-- [x] Struktur monorepo
-- [x] Frontend scaffold dengan mock data
-- [x] Backend API FastAPI
-- [x] PostgreSQL + TimescaleDB
-- [x] MQTT broker (Mosquitto)
-- [x] Akuisisi pymodbus + profil decode per model
-- [x] Integrasi dashboard ke API (REST + WebSocket)
-- [x] Histori API, tabel pembacaan, dan export CSV
-- [x] Acknowledge alarm dari dashboard
+```powershell
+py .\scripts\backup_db.py
+```
+
+Backup custom-format disimpan di `backups/` (diabaikan Git). Lihat
+[dokumentasi scripts](scripts/README.md) untuk opsi lainnya.
+
+## Pengujian
+
+Tes backend:
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest
+```
+
+Build frontend:
+
+```bash
+cd frontend
+npm install
+npm run build
+```
 
 ## Dokumentasi
 
-- [Arsitektur](docs/architecture.md)
-- [Data Model](docs/data-model.md)
-- [Spesifikasi Parameter](docs/parameter-specification.md)
-- [Inventaris Perhitungan](docs/calculations.md)
+- [Arsitektur sistem](docs/architecture.md)
+- [Model data](docs/data-model.md)
+- [Spesifikasi parameter](docs/parameter-specification.md)
+- [Inventaris perhitungan](docs/calculations.md)
+- [Rancangan deteksi losses](docs/loss-detection-design.md)
 - [Dokumen UAT](docs/UAT.md)
-- [Flowchart Program Utama](docs/program-flowchart.md)
-- [User Role Diagram & Matriks Hak Akses](docs/user-role.md)
-- [Backend](backend/README.md)
+- [Flowchart program](docs/program-flowchart.md) · [diagram draw.io](docs/program-flowcharts.drawio)
+- [Matriks hak akses dan diagram user role](docs/user-role.md)
+- [Laporan audit](docs/audit-report.md)
+- [Dokumentasi backend](backend/README.md)
+- [Dokumentasi scripts](scripts/README.md)
