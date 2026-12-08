@@ -49,6 +49,9 @@ services:
         mosquitto_passwd -b /mosquitto/passwd "$$MQTT_HEALTH_USERNAME" "$$MQTT_HEALTH_PASSWORD"
         chown mosquitto:mosquitto /mosquitto/passwd
         chmod 0700 /mosquitto/passwd
+        cp /mosquitto/config/acl /mosquitto/data/acl
+        chown mosquitto:mosquitto /mosquitto/data/acl
+        chmod 0600 /mosquitto/data/acl
         exec /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf
     ports:
       - "${MQTT_BIND_ADDRESS:-127.0.0.1}:${MQTT_PORT:-1883}:1883"
@@ -84,6 +87,7 @@ services:
       MQTT_PASSWORD: ${MQTT_BACKEND_PASSWORD:?Set MQTT_BACKEND_PASSWORD in .env}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      ERROR_REPORTING_ENABLED: ${ERROR_REPORTING_ENABLED:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
       POLL_INTERVAL: ${POLL_INTERVAL:-5}
       INGEST_API_KEY: ${INGEST_API_KEY:-}
@@ -109,6 +113,7 @@ services:
       MQTT_PASSWORD: ${MQTT_ACQUISITION_PASSWORD:?Set MQTT_ACQUISITION_PASSWORD in .env}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      ERROR_REPORTING_ENABLED: ${ERROR_REPORTING_ENABLED:-false}
       POLL_INTERVAL: ${POLL_INTERVAL:-5}
       ACQUISITION_MODE: ${ACQUISITION_MODE:-simulator}
       MODBUS_TIMEOUT: ${MODBUS_TIMEOUT:-2}

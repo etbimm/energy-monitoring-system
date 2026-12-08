@@ -107,21 +107,32 @@ login; gunakan akun sesuai konfigurasi di `.env`.
 
 ## Error log dan notifikasi Telegram
 
-Error backend, database, MQTT, akuisisi/Modbus, dan koneksi API dari frontend
-dicatat ke log container. Error baru mengirim satu pesan Telegram, lalu satu
-pesan pemulihan setelah sistem mendeteksi koneksi normal kembali. Pengiriman
-Telegram bersifat opsional; tanpa kredensial, pencatatan log tetap aktif.
+Fitur pencatatan insiden dan notifikasi Telegram dinonaktifkan secara default
+(`ERROR_REPORTING_ENABLED=false`). Saat nonaktif, reporter tidak menyimpan
+status insiden ke `notification_state` dan tidak mengirim pesan Telegram.
+Kode fitur tetap tersedia; ubah nilainya menjadi `true` di `.env` lalu
+jalankan ulang backend dan acquisition untuk mengaktifkannya kembali. Karena
+notifikasi alarm kritis saat ini memakai reporter yang sama, notifikasi itu
+juga ikut nonaktif saat sakelar ini `false`.
 
-1. Buat bot melalui BotFather, kirim `/start` ke bot, lalu dapatkan chat ID.
-2. Simpan konfigurasi berikut di `.env` pada root project. Jangan commit token:
+Log operasional aplikasi tetap dapat dilihat melalui log container. Saat fitur
+diaktifkan, error backend, database, MQTT, akuisisi/Modbus, dan koneksi API dari
+frontend dicatat sebagai insiden; error baru mengirim satu pesan Telegram dan
+satu pesan pemulihan setelah koneksi normal kembali.
+
+Untuk mengaktifkannya kembali:
+
+1. Atur `ERROR_REPORTING_ENABLED=true`.
+2. Buat bot melalui BotFather, kirim `/start` ke bot, lalu dapatkan chat ID.
+3. Simpan konfigurasi berikut di `.env` pada root project. Jangan commit token:
 
    ```dotenv
    TELEGRAM_BOT_TOKEN=token-dari-botfather
    TELEGRAM_CHAT_ID=id-chat-telegram
    ```
 
-3. Terapkan konfigurasi dengan menjalankan `docker compose up --build -d`.
-4. Lihat log sewaktu-waktu dengan:
+4. Terapkan konfigurasi dengan menjalankan `docker compose up --build -d`.
+5. Lihat log sewaktu-waktu dengan:
 
    ```powershell
    docker compose logs -f backend acquisition

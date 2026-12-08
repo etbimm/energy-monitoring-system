@@ -99,6 +99,7 @@ class ErrorReporter:
         store: NotificationStore | None = None,
         background: bool = False,
         min_interval: float = 1.0,
+        enabled: bool = True,
     ) -> None:
         self._active: dict[str, str] = {}
         # Key yang aktif tetapi gagal dicatat di store (mis. database mati);
@@ -111,6 +112,7 @@ class ErrorReporter:
         # sehingga request API / ingest tidak menunggu Telegram (timeout 5 s).
         self._background = background
         self._min_interval = min_interval
+        self._enabled = enabled
         self._queue: asyncio.Queue[str] | None = None
         self._worker: asyncio.Task | None = None
 
@@ -139,6 +141,22 @@ class ErrorReporter:
         title: str = "EMS ERROR",
     ) -> None:
         safe_summary = _safe_text(summary)
+        if not self._enabled:
+            detail = ""
+            if error is not None:
+                detail = _safe_text(
+                    f"{type(error).__name__}: {error}"
+                    if isinstance(error, Exception)
+                    else error,
+                    800,
+                )
+            log.error(
+                "Error baru [%s]: %s%s",
+                key,
+                safe_summary,
+                f" ({detail})" if detail else "",
+            )
+            return
         await self._ensure_loaded()
         if key in self._active:
             log.debug("Error masih aktif [%s]: %s", key, safe_summary)
@@ -178,6 +196,8 @@ class ErrorReporter:
         *,
         title: str = "EMS PULIH",
     ) -> None:
+        if not self._enabled:
+            return
         await self._ensure_loaded()
         previous = self._active.pop(key, None)
         if previous is None:
@@ -267,7 +287,11 @@ class ErrorReporter:
             log.warning("Gagal mengirim notifikasi Telegram (%s)", type(exc).__name__)
 
 
-error_reporter = ErrorReporter(store=DbNotificationStore(), background=True)
+error_reporter = ErrorReporter(
+    store=DbNotificationStore(),
+    background=True,
+    enabled=get_settings().error_reporting_enabled,
+)
 
 
 async def report_error(

@@ -5,6 +5,7 @@ from collections import deque
 
 from fastapi import APIRouter, HTTPException, Request
 
+from app.config import get_settings
 from app.schemas import ClientErrorIn
 from app.services.error_reporting import report_error, resolve_error
 
@@ -51,6 +52,8 @@ def _allow_report(ip: str, now: float | None = None) -> bool:
 
 @router.post("/client-errors")
 async def client_error(payload: ClientErrorIn, request: Request) -> dict[str, bool]:
+    if not get_settings().error_reporting_enabled:
+        return {"ok": True}
     if not _allow_report(_client_ip(request)):
         raise HTTPException(status_code=429, detail="Terlalu banyak laporan error.")
 
@@ -63,6 +66,8 @@ async def client_error(payload: ClientErrorIn, request: Request) -> dict[str, bo
 
 @router.post("/client-errors/{key}/resolve")
 async def client_error_resolved(key: str) -> dict[str, bool]:
+    if not get_settings().error_reporting_enabled:
+        return {"ok": True}
     if not key or len(key) > 120 or not all(
         char.isalnum() or char in "._-" for char in key
     ):

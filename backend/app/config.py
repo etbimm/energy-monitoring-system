@@ -22,6 +22,7 @@ class Settings(BaseSettings):
 
     telegram_bot_token: str | None = None
     telegram_chat_id: str | None = None
+    error_reporting_enabled: bool = False
 
     # Endpoint debug /internal/ingest nonaktif bila kosong. Bila diisi,
     # request wajib membawa header `X-API-Key` dengan nilai ini.
