@@ -7,7 +7,7 @@ FastAPI + PostgreSQL/TimescaleDB + MQTT (Mosquitto) + akuisisi Modbus (`pymodbus
 - Worker akuisisi membaca meter (Modbus TCP) atau mode simulator
 - Decode register per model (skala, word order, float vs integer)
 - Publish JSON engineering ke MQTT
-- API subscribe MQTT, hitung PF & kVAh, simpan ke TimescaleDB, evaluasi alarm
+- API subscribe MQTT, hitung PF & kVAh, simpan ke TimescaleDB
 - REST + WebSocket untuk frontend
 
 ## Struktur
@@ -17,7 +17,7 @@ backend/
 |- app/
 |  |- main.py              FastAPI (REST + WebSocket)
 |  |- api/                 endpoint
-|  |- services/            ingest, MQTT, alarm, query
+|  |- services/            ingest, MQTT, query
 |  |- acquisition/         pymodbus + profil + decoder
 |  |- models.py            SQLAlchemy
 |  `- schemas.py           kontrak JSON (camelCase)
@@ -36,8 +36,6 @@ GET  /api/devices/{device_code}
 GET  /api/devices/{device_code}/latest
 GET  /api/readings?device=&from=&to=&bucket=5m&role=incoming
 GET  /api/summary/today
-GET  /api/alarms
-POST /api/alarms/{id}/acknowledge
 WS   /ws
 POST /internal/ingest          # debug tanpa MQTT; nonaktif kecuali INGEST_API_KEY diisi (header X-API-Key)
 ```
@@ -111,9 +109,7 @@ Fitur pencatatan insiden dan notifikasi Telegram dinonaktifkan secara default
 (`ERROR_REPORTING_ENABLED=false`). Saat nonaktif, reporter tidak menyimpan
 status insiden ke `notification_state` dan tidak mengirim pesan Telegram.
 Kode fitur tetap tersedia; ubah nilainya menjadi `true` di `.env` lalu
-jalankan ulang backend dan acquisition untuk mengaktifkannya kembali. Karena
-notifikasi alarm kritis saat ini memakai reporter yang sama, notifikasi itu
-juga ikut nonaktif saat sakelar ini `false`.
+jalankan ulang backend dan acquisition untuk mengaktifkannya kembali.
 
 Log operasional aplikasi tetap dapat dilihat melalui log container. Saat fitur
 diaktifkan, error backend, database, MQTT, akuisisi/Modbus, dan koneksi API dari
@@ -142,14 +138,8 @@ Aturan notifikasi:
 
 - **Meter offline** hanya dilaporkan oleh backend (berdasarkan data terakhir
   > 3 menit). Acquisition hanya mencatat log, sehingga satu kejadian = satu pesan.
-- **Alarm kelistrikan critical** (PF, tegangan, frekuensi, THD, unbalance,
-  beban) dikirim dengan judul `EMS ALARM KRITIS`, dan `EMS ALARM PULIH` saat
-  alarm normal kembali atau turun ke warning. Alarm warning tidak dikirim.
 - Status notifikasi aktif disimpan di tabel `notification_state`, sehingga
   restart service tidak mengirim ulang error yang sama.
-- Alarm baru aktif bila kondisi bertahan `ALARM_ON_DELAY_SECONDS` (default 30)
-  dan baru normal bila nilai keluar dari deadband selama
-  `ALARM_OFF_DELAY_SECONDS` (default 30).
 
 Peringatan koneksi dari browser dikirim best-effort. Jika backend sepenuhnya
 tidak dapat dijangkau, browser tidak bisa meneruskan error ke Telegram; error

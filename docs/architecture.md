@@ -19,12 +19,12 @@ Simulator --------------------> Acquisition worker (Python)
                                  v
 Frontend (Next.js) <--> Backend API (FastAPI) : REST request/response + WebSocket
   login diperlukan;                |  hitung PF dan integrasi kVAh
-  REST sinkron berkala             |  ingest, alarm, REST, WebSocket
+  REST sinkron berkala             |  ingest, REST, WebSocket
                                    v
                          PostgreSQL + TimescaleDB
                          devices, readings, phase_readings,
-                         alarms, users, audit_log, alarm_settings,
-                         notification_state, continuous aggregates
+                         users, audit_log, notification_state,
+                         continuous aggregates
 ```
 
 Backend API dan acquisition adalah proses/container terpisah. Acquisition
@@ -51,7 +51,7 @@ ems/meter/{device_code}/status        -> online / offline
 ```
 
 Acquisition menerbitkan topic telemetry dan status. Backend subscribe hanya ke
-topic telemetry; alarm diproses backend lalu disampaikan lewat REST/WebSocket.
+topic telemetry.
 
 Contoh payload telemetry:
 
@@ -93,9 +93,6 @@ GET  /api/devices/{device_code}/latest
 GET  /api/readings?device=&from=&to=&bucket=&role=
 GET  /api/energy?device=&from=&to=&role=
 GET  /api/summary/today
-GET  /api/alarms
-POST /api/alarms/{id}/acknowledge
-GET/PUT /api/admin/alarm-thresholds  (khusus Admin)
 WS   /ws
 ```
 

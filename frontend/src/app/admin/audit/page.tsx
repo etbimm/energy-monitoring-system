@@ -26,8 +26,6 @@ const ACTION_LABEL: Record<string, string> = {
   "device.update": "Ubah device",
   "device.activate": "Aktifkan device",
   "device.deactivate": "Nonaktifkan device",
-  "alarm.acknowledge": "Acknowledge alarm",
-  "alarm_thresholds.update": "Ubah ambang alarm",
 };
 
 function describe(detail: Record<string, unknown>): string {
@@ -63,7 +61,15 @@ function AuditLogView() {
         setPage((current) => Math.max(0, current - 1));
         return;
       }
-      setEntries(currentEntries.slice(0, pageSize));
+      setEntries(
+        currentEntries
+          .filter(
+            (entry) =>
+              entry.action !== "alarm.acknowledge" &&
+              entry.action !== "alarm_thresholds.update",
+          )
+          .slice(0, pageSize),
+      );
       setHasNextPage(currentEntries.length > pageSize);
       setError(null);
     } catch (cause) {
@@ -84,7 +90,7 @@ function AuditLogView() {
     <>
       <PageHeader
         title="Audit Log"
-        description="Riwayat login/logout, acknowledge alarm, dan perubahan administrator"
+        description="Riwayat login/logout dan perubahan administrator"
         action={
           <Button variant="secondary" onClick={() => void refresh()} disabled={loading}>
             <RefreshCw className="h-3.5 w-3.5" aria-hidden />

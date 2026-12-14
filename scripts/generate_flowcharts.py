@@ -491,13 +491,12 @@ def build() -> list[Chart]:
     c = Chart(
         "04-program-backend-mqtt",
         "Flowchart Program Backend – Penerimaan Data MQTT",
-        "Backend FastAPI menjalankan task latar (MQTT subscriber dan offline watcher) sambil melayani "
-        "REST API dan WebSocket. Subscriber melakukan reconnect dengan backoff; alarm offline diperiksa tiap 15 detik.",
+        "Backend FastAPI menjalankan MQTT subscriber sambil melayani REST API dan WebSocket. "
+        "Subscriber melakukan reconnect dengan backoff.",
     )
     c.n("start", "T", 1, 0, "MULAI\nBackend API")
     c.n("tasks", "P", 1, 1, "Jalankan task latar\ndan server HTTP")
     c.n("rest", "S", 0, 1, "Layani REST API\n& WebSocket /ws")
-    c.n("watch", "S", 2, 1, "Offline watcher\n(setiap 15 detik)")
     c.n("conn", "IO", 1, 2, "Hubungkan ke MQTT broker &\nsubscribe ems/meter/+/telemetry")
     c.n("ok", "D", 1, 3, "Terhubung?")
     c.n("wait", "IO", 0, 3, "Laporkan error,\nretry dengan backoff")
@@ -515,7 +514,6 @@ def build() -> list[Chart]:
     c.n("end", "T", 1, 10, "SELESAI")
     c.e("start", "tasks")
     c.e("tasks", "rest", None, "l", "r")
-    c.e("tasks", "watch", None, "r", "l")
     c.e("tasks", "conn")
     c.e("conn", "ok")
     c.e("ok", "wait", "Tidak", "l", "r")
@@ -541,7 +539,7 @@ def build() -> list[Chart]:
         "05-subrutin-ingest-telemetry",
         "Subrutin Ingest Telemetry",
         "Mengabaikan device tidak dikenal/nonaktif; deduplikasi baris DB, hitung PF/kVAh, "
-        "menyimpan pembacaan, mengevaluasi alarm, lalu menyiarkan data ke dashboard.",
+        "menyimpan pembacaan, lalu menyiarkan data ke dashboard.",
     )
     c.n("start", "T", 1, 0, "MULAI\nIngest telemetry")
     c.n("code", "D", 1, 1, "device_code\nada?")
@@ -554,13 +552,11 @@ def build() -> list[Chart]:
     c.n("cA", "C", 1, 7, "A")
     c.n("cA2", "C", 3, 0, "A")
     c.n("save", "DB", 3, 1, "INSERT readings & phase_readings\n(duplikat diabaikan)")
-    c.n("seen", "P", 3, 2, "Perbarui last_seen_at,\nhapus alarm offline terbuka")
-    c.n("alarm", "S", 3, 3, "Evaluasi alarm\n(delay & hysteresis)")
-    c.n("commit", "DB", 3, 4, "Commit transaksi\ndatabase")
-    c.n("notify", "IO", 3, 5, "Notifikasi kritis/pulih\n(Telegram bila aktif)")
-    c.n("snap", "P", 3, 6, "Simpan snapshot & status\nmeter terbaru di Hub")
-    c.n("ws", "IO", 3, 7, "Broadcast telemetry ke semua\nklien WebSocket")
-    c.n("end", "T", 3, 8, "KEMBALI")
+    c.n("seen", "P", 3, 2, "Perbarui last_seen_at")
+    c.n("commit", "DB", 3, 3, "Commit transaksi\ndatabase")
+    c.n("snap", "P", 3, 4, "Simpan snapshot & status\nmeter terbaru di Hub")
+    c.n("ws", "IO", 3, 5, "Broadcast telemetry ke semua\nklien WebSocket")
+    c.n("end", "T", 3, 6, "KEMBALI")
     c.e("start", "code")
     c.e("code", "ignore", "Tidak", "r", "t")
     c.e("code", "find", "Ya")
@@ -570,108 +566,17 @@ def build() -> list[Chart]:
     c.e("ts", "prev")
     c.e("prev", "calc")
     c.e("calc", "cA")
-    for a, b in [("cA2", "save"), ("save", "seen"), ("seen", "alarm"), ("alarm", "commit"),
-                 ("commit", "notify"), ("notify", "snap"), ("snap", "ws"), ("ws", "end")]:
+    for a, b in [("cA2", "save"), ("save", "seen"), ("seen", "commit"),
+                 ("commit", "snap"), ("snap", "ws"), ("ws", "end")]:
         c.e(a, b)
     charts.append(c)
 
-    # 6. Subrutin evaluasi alarm ----------------------------------------------
+    # 6. Program frontend dashboard -------------------------------------------
     c = Chart(
-        "06-subrutin-evaluasi-alarm",
-        "Subrutin Evaluasi Alarm",
-        "Ambang dimuat dari database dan dapat dikelola Admin. Alarm baru/pulih mengikuti delay "
-        "konfigurasi serta deadband (hysteresis); notifikasi dikirim setelah transaksi.",
-    )
-    c.n("start", "T", 1, 0, "MULAI\nEvaluasi alarm")
-    c.n("check", "P", 1, 1, "Periksa PF, tegangan, frekuensi,\nTHD-I, unbalance, dan beban")
-    c.n("open", "DB", 1, 2, "Ambil alarm terbuka\nmilik meter")
-    c.n("next", "P", 1, 3, "Ambil jenis alarm berikutnya\n(terbuka atau abnormal)")
-    c.n("isopen", "D", 1, 4, "Alarm jenis ini\nsudah terbuka?")
-    c.n("still", "D", 2, 5, "Masih abnormal\n(dalam deadband)?")
-    c.n("upd", "P", 3, 5, "Perbarui severity\ndan pesan alarm")
-    c.n("normal", "D", 2, 6, "Normal\n≥ 30 detik?")
-    c.n("clear", "DB", 2, 7, "Tandai alarm\ncleared")
-    c.n("pend", "D", 1, 5, "Abnormal\n≥ 30 detik?")
-    c.n("create", "DB", 1, 6, "Buat alarm baru\n(severity & pesan)")
-    c.n("more", "D", 1, 8, "Masih ada\njenis alarm?")
-    c.n("new", "D", 1, 9, "Ada alarm\nbaru?")
-    c.n("bc", "IO", 2, 9, "Broadcast alarm baru\nke WebSocket")
-    c.n("notice", "P", 1, 10, "Susun notifikasi: kritis → laporan,\nnormal / turun → pulih")
-    c.n("end", "T", 1, 11, "KEMBALI")
-    c.e("start", "check")
-    c.e("check", "open")
-    c.e("open", "next")
-    c.e("next", "isopen")
-    c.e("isopen", "still", "Ya", "r", "t")
-    c.e("isopen", "pend", "Tidak")
-    c.e("still", "upd", "Ya", "r", "l")
-    c.e("still", "normal", "Tidak")
-    c.e("normal", "clear", "Ya")
-    c.e("normal", "more", "Tidak", "r", "r", lane=3.0)
-    c.e("upd", "more", None, "b", "r")
-    c.e("clear", "more", None, "b", "r")
-    c.e("pend", "create", "Ya")
-    c.e("pend", "more", "Tidak", "l", "t", via=[(0.25, 5), (0.25, 7.45), (1, 7.45)])
-    c.e("create", "more")
-    c.e("more", "next", "Ya", "l", "l", lane=-0.1)
-    c.e("more", "new", "Tidak")
-    c.e("new", "bc", "Ya", "r", "l")
-    c.e("bc", "notice", None, "b", "r")
-    c.e("new", "notice", "Tidak")
-    c.e("notice", "end")
-    charts.append(c)
-
-    # 7. Subrutin offline watcher ---------------------------------------------
-    c = Chart(
-        "07-subrutin-offline-watcher",
-        "Subrutin Offline Watcher",
-        "Memeriksa umur data setiap 15 detik: bawaan > 30 detik warning dan > 180 detik critical; "
-        "meter tanpa last_seen_at langsung critical. Error reporter mendeduplikasi notifikasi.",
-    )
-    c.n("start", "T", 1, 0, "MULAI\nOffline watcher")
-    c.n("sleep", "P", 1, 1, "Tunggu 15 detik\n(ambang dapat dikonfigurasi)")
-    c.n("load", "DB", 1, 2, "Ambil daftar power meter aktif")
-    c.n("next", "P", 1, 3, "Ambil meter berikutnya")
-    c.n("never", "D", 1, 4, "last_seen_at\nkosong?")
-    c.n("crit", "P", 2, 5, "Set alarm offline\nCRITICAL")
-    c.n("mark", "P", 3, 5, "Catat meter untuk notifikasi\nbila critical")
-    c.n("age", "P", 1, 5, "Hitung umur data =\nsekarang − last_seen_at")
-    c.n("gt180", "D", 1, 6, "Umur > 180\ndetik?")
-    c.n("gt30", "D", 1, 7, "Umur > 30\ndetik?")
-    c.n("warn", "P", 2, 7, "Set alarm offline\nWARNING")
-    c.n("more", "D", 1, 8, "Masih ada\nmeter?")
-    c.n("commit", "DB", 1, 9, "Commit perubahan alarm")
-    c.n("tg", "IO", 1, 10, "Laporkan offline kritis\n(Telegram bila aktif)")
-    c.n("stop", "D", 1, 11, "Layanan\ndihentikan?")
-    c.n("end", "T", 1, 12, "SELESAI")
-    c.e("start", "sleep")
-    c.e("sleep", "load")
-    c.e("load", "next")
-    c.e("next", "never")
-    c.e("never", "crit", "Ya", "r", "t")
-    c.e("never", "age", "Tidak")
-    c.e("age", "gt180")
-    c.e("gt180", "crit", "Ya", "r", "b")
-    c.e("gt180", "gt30", "Tidak")
-    c.e("crit", "mark", None, "r", "l")
-    c.e("mark", "more", None, "b", "r")
-    c.e("gt30", "warn", "Ya", "r", "l")
-    c.e("warn", "more", None, "b", "r")
-    c.e("gt30", "more", "Tidak")
-    c.e("more", "next", "Ya", "l", "l", lane=-0.62)
-    c.e("more", "commit", "Tidak")
-    c.e("commit", "tg")
-    c.e("tg", "stop")
-    c.e("stop", "sleep", "Tidak", "r", "r", lane=3.6)
-    c.e("stop", "end", "Ya")
-    charts.append(c)
-
-    # 8. Program frontend dashboard -------------------------------------------
-    c = Chart(
-        "08-program-frontend-dashboard",
+        "06-program-frontend-dashboard",
         "Flowchart Program Frontend – Dashboard",
-        "Halaman data memerlukan login. WebSocket memperbarui telemetry; alarm memicu sinkronisasi REST. "
-        "REST penuh berjalan tiap 60 detik dan meter baru memicu sinkronisasi terbatas tiap 10 detik.",
+        "Halaman data memerlukan login. WebSocket memperbarui telemetry. REST penuh berjalan tiap 60 detik "
+        "dan meter baru memicu sinkronisasi terbatas tiap 10 detik.",
     )
     c.n("start", "T", 1, 0, "MULAI\nBuka dashboard (login)")
     c.n("fetch", "IO", 1, 1, "Ambil data meter & ringkasan\n(GET /api/devices, /api/summary)")
@@ -684,26 +589,15 @@ def build() -> list[Chart]:
     c.n("ws", "IO", 1, 5, "Hubungkan WebSocket /ws")
     c.n("wsok", "D", 1, 6, "WebSocket\nterhubung?")
     c.n("retry", "P", 0, 6, "Tunggu 3 detik,\nhubungkan ulang")
-    c.n("recv", "IO", 1, 7, "Terima pesan realtime\n(snapshot / telemetry / alarm)")
-    c.n("type", "D", 1, 8, "Jenis pesan\nalarm?")
-    c.n("cA1", "C", 2, 8, "A")
-    c.n("queue", "P", 1, 9, "Antrekan telemetry per meter,\nterapkan tiap 1 detik")
-    c.n("newdev", "D", 1, 10, "Ada meter\nbaru?")
-    c.n("cA2", "C", 2, 10, "A")
-    c.n("update", "IO", 1, 11, "Perbarui tampilan realtime\n(daya, tegangan, status)")
-    c.n("sync", "D", 1, 12, "Sudah 60 detik\nsejak sinkron REST penuh?")
-    c.n("cA3", "C", 2, 12, "A")
-    c.n("close", "D", 1, 13, "Halaman\nditutup?")
-    c.n("cB", "C", 0, 13, "B")
-    c.n("cB2", "C", 0, 7, "B")
-    c.n("cA4", "C", 3, 8, "A")
-    c.n("resync", "IO", 3, 9, "Sinkron ulang via REST\n(alarm, meter baru / jadwal)")
-    c.n("cB3", "C", 3, 10, "B")
-    c.n("end", "T", 1, 14, "SELESAI")
+    c.n("recv", "IO", 1, 7, "Terima pesan realtime\n(snapshot / telemetry)")
+    c.n("queue", "P", 1, 8, "Antrekan telemetry per meter,\nterapkan tiap 1 detik")
+    c.n("newdev", "D", 1, 9, "Ada meter\nbaru?")
+    c.n("update", "IO", 1, 10, "Perbarui tampilan realtime\n(daya, tegangan, status)")
+    c.n("sync", "D", 1, 11, "Sudah 60 detik\nsejak sinkron REST penuh?")
+    c.n("close", "D", 1, 12, "Halaman\nditutup?")
+    c.n("resync", "IO", 2, 10, "Sinkron REST untuk\nmeter baru")
+    c.n("end", "T", 1, 13, "SELESAI")
     c.e("start", "fetch")
-    c.e("cA4", "resync")
-    c.e("resync", "cB3")
-    c.e("cB2", "recv", None, "r", "l")
     c.e("fetch", "ok")
     c.e("ok", "demo", "Tidak", "r", "t")
     c.e("ok", "has", "Ya")
@@ -718,21 +612,15 @@ def build() -> list[Chart]:
     c.e("wsok", "retry", "Tidak", "l", "r")
     c.e("retry", "ws", None, "t", "l")
     c.e("wsok", "recv", "Ya")
-    c.e("recv", "type")
-    c.e("type", "cA1", "Ya", "r", "l")
-    c.e("cA1", "cA4")
-    c.e("type", "queue", "Tidak")
+    c.e("recv", "queue")
     c.e("queue", "newdev")
-    c.e("newdev", "cA2", "Ya", "r", "l")
-    c.e("cA2", "cA4")
+    c.e("newdev", "resync", "Ya", "r", "l")
+    c.e("resync", "fetch")
     c.e("newdev", "update", "Tidak")
     c.e("update", "sync")
-    c.e("sync", "cA3", "Ya", "r", "l")
-    c.e("cA3", "cA4")
+    c.e("sync", "fetch", "Ya", "r", "l")
     c.e("sync", "close", "Tidak")
-    c.e("close", "cB", "Tidak", "l", "r")
-    c.e("cB", "cB2")
-    c.e("cB3", "cB2")
+    c.e("close", "recv", "Tidak", "l", "r")
     c.e("close", "end", "Ya")
     charts.append(c)
 

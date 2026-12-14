@@ -11,8 +11,16 @@ const SESSION_COOKIE = process.env.NEXT_PUBLIC_SESSION_COOKIE ?? "ems_session";
 const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
 export function middleware(request: NextRequest) {
-  if (DEMO_MODE) return NextResponse.next();
   const { pathname, search } = request.nextUrl;
+  if (
+    pathname === "/alarms" ||
+    pathname.startsWith("/alarms/") ||
+    pathname === "/admin/thresholds" ||
+    pathname.startsWith("/admin/thresholds/")
+  ) {
+    return NextResponse.redirect(new URL("/", request.url));
+  }
+  if (DEMO_MODE) return NextResponse.next();
   if (pathname.startsWith("/login")) return NextResponse.next();
   if (request.cookies.has(SESSION_COOKIE)) return NextResponse.next();
 

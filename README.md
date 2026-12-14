@@ -7,8 +7,8 @@ PostgreSQL/TimescaleDB, lalu menyajikannya melalui dashboard web dan API.
 ## Fitur
 
 - Ringkasan energi, pemantauan real-time, histori dan ekspor CSV.
-- Power quality per meter/per fasa, status perangkat, alarm, dan acknowledge.
-- Pengelolaan akun, perangkat, ambang alarm, serta audit log untuk admin.
+- Power quality per meter/per fasa dan status perangkat.
+- Pengelolaan akun, perangkat, serta audit log untuk admin.
 - Akuisisi Modbus TCP dengan profil register per model atau simulator tanpa
   perangkat fisik.
 - API REST dan WebSocket dengan autentikasi sesi.
@@ -31,9 +31,9 @@ Redis (internal) --pembatasan percobaan login bersama lintas worker--> Backend
 acquisition worker. Frontend dijalankan terpisah. Worker memuat ulang daftar
 perangkat aktif dari database setiap 60 detik; perangkat pada gateway yang
 sama dipoll berurutan, sedangkan gateway berbeda dapat dipoll paralel. Backend
-mengolah telemetry MQTT, menyimpan pembacaan, mengevaluasi alarm, dan
-mempublikasikan pembaruan real-time. Status online/offline ditentukan backend
-dari waktu telemetry terakhir.
+mengolah telemetry MQTT, menyimpan pembacaan, dan mempublikasikan pembaruan
+real-time. Status online/offline ditentukan backend dari waktu telemetry
+terakhir.
 
 ## Prasyarat
 
@@ -112,9 +112,8 @@ docker compose exec backend python -m app.cli reset-password --username <nama>
 
 | Hak akses | Viewer | Admin |
 |---|:-:|:-:|
-| Overview, Real-time, History, Power Quality, Devices, dan melihat Alarms | Ya | Ya |
-| Acknowledge alarm | Tidak | Ya |
-| Kelola akun, perangkat, dan ambang alarm | Tidak | Ya |
+| Overview, Real-time, History, Power Quality, dan Devices | Ya | Ya |
+| Kelola akun dan perangkat | Tidak | Ya |
 | Lihat audit log | Tidak | Ya |
 | Ganti password sendiri | Ya | Ya |
 
@@ -198,8 +197,7 @@ serta mengirim telemetry sintetis melalui sistem.
 - Dokumentasi interaktif: `http://localhost:4000/docs`.
 - Health check publik: `GET /health`.
 - Data monitoring: `/api/devices`, `/api/readings`, `/api/energy`,
-  `/api/summary/today`, dan `/api/alarms` (memerlukan login).
-- Alarm: `POST /api/alarms/{id}/acknowledge` (admin).
+  dan `/api/summary/today` (memerlukan login).
 - WebSocket real-time: `/ws` (memerlukan cookie sesi).
 - Endpoint debug `POST /internal/ingest` tidak tersedia kecuali
   `INGEST_API_KEY` diisi; bila diaktifkan, request wajib mengirim header
@@ -209,16 +207,8 @@ Pelaporan insiden dan notifikasi Telegram nonaktif secara default
 (`ERROR_REPORTING_ENABLED=false`). Untuk mengaktifkannya, isi
 `TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID`, atur
 `ERROR_REPORTING_ENABLED=true`, lalu jalankan ulang backend dan acquisition.
-Notifikasi alarm critical memakai fasilitas reporter yang sama, sehingga
-notifikasi tersebut juga nonaktif saat sakelar ini `false`. Lihat
-[README backend](backend/README.md) untuk detail perilaku, konfigurasi, dan
-batasan notifikasi.
-
-Alarm baru aktif setelah kondisi abnormal bertahan sekitar 30 detik dan
-dibersihkan setelah kondisi normal bertahan sekitar 30 detik. Status perangkat
-berubah menjadi warning setelah tidak ada telemetry lebih dari 30 detik dan
-critical/offline setelah lebih dari 180 detik. Nilai ambang alarm dapat
-dikelola admin; rincian aturan ada di [Inventaris Perhitungan](docs/calculations.md).
+Lihat [README backend](backend/README.md) untuk detail perilaku, konfigurasi,
+dan batasan notifikasi.
 
 ## Database dan migrasi
 
@@ -232,11 +222,8 @@ diterapkan. Periksa versi skema terlebih dahulu, lalu jalankan hanya migrasi
 yang masih diperlukan secara berurutan dari `database/migrations/`:
 
 `001-daily-energy-wib.sql` → `002-notification-state.sql` →
-`003-aggregates-compression-retention.sql` →
-`004-auth-device-management.sql` →
-`005-device-role-transport-lainnya.sql` → `006-alarm-settings.sql` →
-`007-lovato-capabilities.sql` → `008-amc96-capabilities.sql` →
-`009-elite440-kvah-register.sql`.
+Jalankan file migrasi yang belum diterapkan sesuai urutan nomor pada nama
+file, dari nomor terendah ke tertinggi.
 
 Contoh (jalankan dari root repository di Bash/Git Bash; sesuaikan nama user
 dan database bila berbeda):
@@ -309,7 +296,6 @@ npm run build
 - [Model data](docs/data-model.md)
 - [Spesifikasi parameter](docs/parameter-specification.md)
 - [Inventaris perhitungan](docs/calculations.md)
-- [Rancangan deteksi losses](docs/loss-detection-design.md)
 - [Dokumen UAT](docs/UAT.md)
 - [Flowchart program](docs/program-flowchart.md) · [diagram draw.io](docs/program-flowcharts.drawio)
 - [Matriks hak akses dan diagram user role](docs/user-role.md)

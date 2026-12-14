@@ -428,12 +428,12 @@ async def update_device(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/alarm-thresholds", response_model=AlarmThresholds)
+@router.get("/alarm-thresholds", response_model=AlarmThresholds, include_in_schema=False)
 async def get_alarm_thresholds(session: AsyncSession = Depends(get_session)) -> AlarmThresholds:
     return await load_thresholds(session)
 
 
-@router.put("/alarm-thresholds", response_model=AlarmThresholds)
+@router.put("/alarm-thresholds", response_model=AlarmThresholds, include_in_schema=False)
 async def update_alarm_thresholds(
     payload: AlarmThresholds,
     admin: User = Depends(require_admin),

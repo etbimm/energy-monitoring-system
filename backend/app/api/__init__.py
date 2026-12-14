@@ -23,7 +23,11 @@ api_router.include_router(client_errors_router)
 api_router.include_router(devices_router, dependencies=LOGIN_REQUIRED)
 api_router.include_router(readings_router, dependencies=LOGIN_REQUIRED)
 api_router.include_router(summary_router, dependencies=LOGIN_REQUIRED)
-api_router.include_router(alarms_router, dependencies=LOGIN_REQUIRED)
+api_router.include_router(
+    alarms_router,
+    dependencies=LOGIN_REQUIRED,
+    include_in_schema=False,
+)
 
 # Khusus admin (pengecekan role ada di router admin sendiri).
 api_router.include_router(admin_router)

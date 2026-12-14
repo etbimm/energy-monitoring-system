@@ -40,14 +40,13 @@ Ringkasnya: PAC3220 & Elite440 = IEEE754 float, sisanya integer berskala
 | modbus_address | INT | slave id Modbus |
 | transport | TEXT | rs485 / ethernet, atau jalur "Lainnya" (informasi; akuisisi selalu Modbus TCP ke host:port) |
 | capabilities | JSONB | kapabilitas efektif unit ini (per unit, bukan per model) |
-| rated_power_kw | DOUBLE | kapasitas nominal untuk evaluasi alarm beban |
 | is_active | BOOLEAN | masih dipakai atau tidak (nonaktif = tidak dibaca & tidak tampil, riwayat tetap) |
-| last_seen_at | TIMESTAMPTZ | waktu telemetry terakhir; dipakai untuk status dan alarm offline |
+| last_seen_at | TIMESTAMPTZ | waktu telemetry terakhir; dipakai untuk status koneksi |
 | created_at / updated_at | TIMESTAMPTZ | waktu pembuatan dan perubahan terakhir |
 
 Alamat Modbus `(modbus_host, modbus_port, modbus_address)` unik di antara
 device aktif (index `uq_devices_modbus_active`). Device tidak pernah dihapus
-permanen karena `readings` dan `alarms` mereferensikannya.
+permanen karena `readings` mereferensikannya.
 
 ### readings (hypertable)
 
@@ -91,28 +90,6 @@ Partition: 1 hari per chunk. Index `(device_id, time DESC)`.
 > Dipisah dari `readings` karena hanya sebagian meter yang mengukur per fasa
 > dan volumenya 3× lebih besar.
 
-### alarms
-
-| Kolom | Tipe | Keterangan |
-|---|---|---|
-| id | SERIAL PK | |
-| device_id | INT FK NULL | meter terkait; NULL diperbolehkan untuk alarm tanpa meter |
-| alarm_type | TEXT | jenis alarm |
-| severity | TEXT | critical / warning / info |
-| message | TEXT | |
-| acknowledged | BOOLEAN | sudah di-ack oleh operator |
-| acknowledged_at | TIMESTAMPTZ NULL | waktu acknowledge |
-| triggered_at | TIMESTAMPTZ | |
-| cleared_at | TIMESTAMPTZ NULL | waktu kondisi pulih |
-
-### alarm_settings
-
-| Kolom | Tipe | Keterangan |
-|---|---|---|
-| id | INT PK | satu baris pengaturan aktif (id = 1) |
-| thresholds | JSONB | ambang alarm yang dapat diubah admin |
-| updated_at | TIMESTAMPTZ | waktu perubahan terakhir |
-
 ### users
 
 | Kolom | Tipe | Keterangan |
@@ -144,20 +121,8 @@ Partition: 1 hari per chunk. Index `(device_id, time DESC)`.
 | Kolom | Tipe | Keterangan |
 |---|---|---|
 | key | TEXT PK | kunci notifikasi aktif |
-| summary | TEXT | ringkasan error/alarm yang sudah dilaporkan |
+| summary | TEXT | ringkasan error yang sudah dilaporkan |
 | active_since | TIMESTAMPTZ | waktu notifikasi menjadi aktif |
-
-## Aturan Alarm (contoh, sesuaikan)
-
-| Parameter | Ambang Warning | Ambang Critical | Berlaku untuk |
-|---|---|---|---|
-| Power factor | < 0.90 | < 0.85 | semua meter |
-| Tegangan | di luar 385-415 V | di luar 350-440 V | semua meter |
-| Frekuensi | deviasi > 0.5 Hz dari 50 Hz | deviasi > 1.0 Hz | semua meter |
-| THD-I | ≥ 5% | ≥ 8% | meter dengan dukungan THD |
-| Unbalance tegangan | > 2% | > 5% | meter dengan dukungan unbalance |
-| Offline | heartbeat > 30 detik | > 3 menit | semua meter |
-| Beban | > 80% kapasitas | > 95% kapasitas | semua meter |
 
 ## Agregasi & Energy Delta
 

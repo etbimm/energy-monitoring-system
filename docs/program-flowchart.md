@@ -56,7 +56,7 @@ flowchart TD
     end
 
     subgraph Backend["Backend API - FastAPI"]
-        ApiStart --> StartTasks[Mulai REST/WS, MQTT subscriber,<br/>offline watcher dan ambang alarm]
+        ApiStart --> StartTasks[Mulai REST/WS dan MQTT subscriber]
         StartTasks --> Subscribe[Subscribe ems/meter/+/telemetry]
         Subscribe --> Receive[Terima payload telemetry MQTT]
         Receive --> ValidJSON{JSON valid?}
@@ -67,23 +67,13 @@ flowchart TD
         Skip --> Receive
         ActiveDevice -- Ya --> Derive[Hitung PF dan integrasikan kVAh]
         Derive --> Save[INSERT readings dan phase_readings;<br/>duplikat diabaikan]
-        Save --> UpdateSeen[Perbarui last_seen_at;<br/>hapus alarm offline terbuka]
-        UpdateSeen --> EvalAlarm[Evaluasi alarm telemetry<br/>(delay dan hysteresis)]
-        EvalAlarm --> Commit[Commit transaksi]
-        Commit --> Notify[Kirim notifikasi kritis/pulih setelah commit]
-        Notify --> Broadcast[Simpan snapshot dan broadcast telemetry/alarm via WS]
+        Save --> UpdateSeen[Perbarui last_seen_at]
+        UpdateSeen --> Commit[Commit transaksi]
+        Commit --> Broadcast[Simpan snapshot dan broadcast telemetry via WS]
         Broadcast --> Receive
-        StartTasks --> Watcher[Tunggu 15 detik; periksa meter aktif]
-        Watcher --> OfflineCheck{Tanpa last_seen atau melewati ambang?}
-        OfflineCheck -- Ya --> CreateAlarm[Buat/perbarui alarm offline<br/>(bawaan warning >30s, critical >180s)]
-        OfflineCheck -- Tidak --> Watcher
-        CreateAlarm --> Watcher
         ApiStart --> REST[Layani REST; data monitoring perlu login]
-        REST --> DBRead[Baca readings / aggregate / alarm dari DB]
+        REST --> DBRead[Baca readings / aggregate dari DB]
         DBRead --> REST
-        REST --> Ack{Admin acknowledge alarm?}
-        Ack -- Ya --> UpdateAlarm[Simpan acknowledge dan audit log]
-        UpdateAlarm --> REST
     end
 
     BrokerTelemetry[MQTT telemetry topic] --> Receive
@@ -105,14 +95,12 @@ flowchart TD
         Unknown -- Ya --> RefreshUnknown[Sinkron REST dibatasi 10 detik]
         Unknown -- Tidak --> WaitEvent[Tunggu event berikutnya]
         RefreshUnknown --> WaitEvent
-        NewEvent -- alarm --> RefreshAlarm[Segarkan data via REST]
-        RefreshAlarm --> WaitEvent
         NewEvent -- terputus --> RetryWS[Tunggu 3 detik lalu reconnect]
         RetryWS --> SubscribeWS
         WaitEvent --> FullSync{Interval sinkron 60 detik?}
         FullSync -- Ya --> FetchREST
         FullSync -- Tidak --> NewEvent
-        ShowLive --> Pages[Pilih Overview, Real-time, History,<br/>Power Quality, Devices, atau Alarms]
+        ShowLive --> Pages[Pilih Overview, Real-time, History,<br/>Power Quality, atau Devices]
         Pages --> HistoryQuery[History: readings/energy;<br/>default bucket 5m]
         HistoryQuery --> DBRead
     end
@@ -128,17 +116,13 @@ flowchart TD
    telemetry dan status terpisah; backend hanya subscribe topic telemetry.
 3. Backend menerima telemetry, mengabaikan device tidak dikenal/nonaktif,
    menghitung PF/kVAh, menyimpan data secara idempoten, memperbarui status
-   online dan alarm, lalu menyiarkan WebSocket. Kegagalan MQTT memakai retry
-   backoff.
-4. Offline watcher backend memeriksa meter aktif tiap 15 detik. Ambang bawaan
-   adalah >30 detik untuk warning dan >180 detik untuk critical; device tanpa
-   `last_seen_at` langsung critical. Ambang dapat dikonfigurasi.
-5. Halaman monitoring memerlukan login. WebSocket reconnect setelah 3 detik;
-   telemetry diterapkan tiap detik, alarm memicu sinkron REST, sinkron penuh
-   berjalan tiap 60 detik, dan meter baru memicu sinkron terbatas tiap 10 detik.
+   koneksi, lalu menyiarkan WebSocket. Kegagalan MQTT memakai retry backoff.
+4. Halaman monitoring memerlukan login. WebSocket reconnect setelah 3 detik;
+   telemetry diterapkan tiap detik, sinkron penuh berjalan tiap 60 detik, dan
+   meter baru memicu sinkron terbatas tiap 10 detik.
    Fixture hanya digunakan bila `NEXT_PUBLIC_DEMO_MODE=true`; selain itu UI
    menampilkan data kosong dengan pesan error.
-6. History menggunakan default bucket 5 menit. Query raw dibatasi 7 hari dan
+5. History menggunakan default bucket 5 menit. Query raw dibatasi 7 hari dan
    setiap respons time series maksimal 20.000 titik.
 
 ## Titik Masuk Kode
@@ -218,50 +202,14 @@ flowchart TD
     F --> L[INSERT readings<br/>ON CONFLICT DO NOTHING]
     L --> M[INSERT phase_readings L1/L2/L3<br/>bila tersedia]
     M --> N[Perbarui last_seen_at meter]
-    N --> O[Hapus alarm offline yang terbuka]
-    O --> P[Evaluasi alarm nilai telemetry]
-    P --> Q[Commit transaksi database]
-    Q --> R[Kirim notifikasi alarm kritis/pulih]
-    R --> S[Bentuk snapshot dan hitung status meter]
-    S --> T[Simpan latest pada Hub]
-    T --> U[Broadcast telemetry melalui WebSocket]
-    U --> V([Selesai])
+    N --> O[Commit transaksi database]
+    O --> P[Bentuk snapshot dan hitung status meter]
+    P --> Q[Simpan latest pada Hub]
+    Q --> R[Broadcast telemetry melalui WebSocket]
+    R --> S([Selesai])
 ```
 
-### 4. Subrutin evaluasi dan acknowledge alarm
-
-```mermaid
-flowchart TD
-    A([Telemetry diterima]) --> B[Ambil ambang dari cache DB;<br/>evaluasi PF, tegangan, frekuensi, THD-I, unbalance, beban]
-    B --> C[Bandingkan kondisi aktif<br/>dengan alarm terbuka per meter]
-    C --> D{Alarm sudah terbuka?}
-    D -- Ya --> E{Masih abnormal<br/>dengan deadband?}
-    E -- Ya --> F[Perbarui severity dan pesan;<br/>batalkan timer pemulihan]
-    E -- Tidak --> G{Normal selama<br/>off-delay?}
-    G -- Ya --> H[Tandai alarm cleared]
-    G -- Tidak --> I[Pertahankan alarm;<br/>lanjutkan timer pemulihan]
-    D -- Tidak --> J{Abnormal selama<br/>on-delay?}
-    J -- Ya --> K[Buat alarm baru]
-    J -- Tidak --> L[Batalkan timer pending]
-    K --> M[Broadcast event alarm baru via WS]
-    F --> N[Commit transaksi ingest]
-    H --> N
-    I --> N
-    L --> N
-    M --> N
-    N --> O{Alarm kritis baru<br/>atau pulih/turun?}
-    O -- Ya --> P[Kirim notifikasi Telegram<br/>setelah commit]
-    O -- Tidak --> Q([Kembali dari ingest])
-    P --> Q
-
-    R([Admin acknowledge alarm]) --> S[Validasi role Admin;<br/>cari alarm berdasarkan ID]
-    S --> T{Alarm ditemukan?}
-    T -- Tidak --> U[Respons HTTP 404]
-    T -- Ya --> V[Simpan acknowledged dan waktu;<br/>catat audit log]
-    V --> W[Kembalikan alarm yang diperbarui]
-```
-
-### 5. Subrutin query histori ber-bucket
+### 4. Subrutin query histori ber-bucket
 
 ```mermaid
 flowchart TD
@@ -294,7 +242,7 @@ flowchart TD
     V --> W([Kembalikan total energi])
 ```
 
-### 6. Subrutin pembaruan data frontend
+### 5. Subrutin pembaruan data frontend
 
 ```mermaid
 flowchart TD
@@ -316,8 +264,6 @@ flowchart TD
     M -- Ya --> N[Sinkron REST dibatasi<br/>tiap 10 detik]
     M -- Tidak --> O[Tunggu pesan berikutnya]
     N --> O
-    K -- Alarm --> P[Segarkan data dengan REST]
-    P --> O
     O --> Q{Interval REST penuh 60 detik?}
     Q -- Ya --> B
     Q -- Tidak --> K
@@ -330,7 +276,6 @@ flowchart TD
 - Normalisasi telemetry: [`backend/app/acquisition/normalize.py`](../backend/app/acquisition/normalize.py)
 - Ingest telemetry: [`backend/app/services/ingest.py`](../backend/app/services/ingest.py)
 - Perhitungan nilai turunan: [`backend/app/services/derive.py`](../backend/app/services/derive.py)
-- Evaluasi alarm: [`backend/app/services/alarms.py`](../backend/app/services/alarms.py)
 - Query histori dan inventaris: [`backend/app/services/queries.py`](../backend/app/services/queries.py)
 - Hub WebSocket: [`backend/app/services/realtime.py`](../backend/app/services/realtime.py)
 - Pembaruan data frontend: [`frontend/src/lib/use-ems-data.ts`](../frontend/src/lib/use-ems-data.ts)

@@ -1,7 +1,7 @@
 # Inventaris Perhitungan EMS
 
 Dokumen ini mencatat rumus dan agregasi numerik yang diterapkan di project,
-termasuk kalkulasi telemetry, query, alarm, UI, serta generator data demo.
+termasuk kalkulasi telemetry, query, UI, serta generator data demo.
 Nilai yang langsung dibaca dari register meter bukan hasil rumus EMS, tetapi
 konversi register ke nilai engineering tetap dicatat di sini.
 
@@ -38,7 +38,7 @@ saat mengubah file kode yang relevan.
 | Interpretasi integer signed | `int16 = raw - 2^16` jika `raw > 2^15 - 1`; `int32 = raw - 2^32` jika nilai unsigned `> 2^31 - 1`; selain itu nilai dipertahankan. | [`backend/app/acquisition/decoder.py`](../backend/app/acquisition/decoder.py). |
 | Gabung register 32-bit | Little-endian: `low + high × 65536`. Big-endian: `high × 65536 + low`. | [`backend/app/acquisition/decoder.py`](../backend/app/acquisition/decoder.py). |
 | Nilai tegangan/arus meter rata-rata | `mean(x) = Σ nilai fasa yang tersedia / jumlah nilai fasa yang tersedia`; hasil dibulatkan 3 desimal. Jika tidak ada input, hasil `null`. | [`backend/app/acquisition/normalize.py`](../backend/app/acquisition/normalize.py). Arus mengambil arus fasa. |
-| Tegangan L-N dan L-L | `voltage_ln = mean(V L1, V L2, V L3)` (fasa-netral, ~230 V); `voltage_ll = mean(V L1-L2, V L2-L3, V L3-L1)` (antar-fasa, ~400 V). Masing-masing `null` bila register tidak dimiliki model meter (PAC3220 hanya L-L; DMG510, Elite440, AMC96, EM220 hanya L-N). | [`backend/app/acquisition/normalize.py`](../backend/app/acquisition/normalize.py). Dikirim di payload MQTT untuk evaluasi alarm; tidak disimpan sebagai kolom terpisah. |
+| Tegangan L-N dan L-L | `voltage_ln = mean(V L1, V L2, V L3)` (fasa-netral, ~230 V); `voltage_ll = mean(V L1-L2, V L2-L3, V L3-L1)` (antar-fasa, ~400 V). Masing-masing `null` bila register tidak dimiliki model meter (PAC3220 hanya L-L; DMG510, Elite440, AMC96, EM220 hanya L-N). | [`backend/app/acquisition/normalize.py`](../backend/app/acquisition/normalize.py); dikirim pada payload MQTT dan dipakai sebagai nilai telemetry. |
 | Tegangan sistem `voltage` (disimpan) | Selalu bermakna L-L. `voltage = voltage_ll` bila terukur; jika tidak, `voltage = voltage_ln × √3` (pendekatan sistem tiga fasa seimbang), dibulatkan 3 desimal. | [`backend/app/acquisition/normalize.py`](../backend/app/acquisition/normalize.py); disimpan di `readings.voltage`. |
 | Tegangan per fasa | Memakai L-N per fasa bila tersedia; jika model hanya punya L-L, memakai pasangan antar-fasa (L1-L2, L2-L3, L3-L1). | [`backend/app/acquisition/normalize.py`](../backend/app/acquisition/normalize.py); disimpan di `phase_readings.voltage`. |
 | THD-I dan THD-U total | Rata-rata nilai THD per fasa yang tersedia, dengan aturan mean yang sama. Hasil dijadikan `null` bila kapabilitas meter menyatakan parameter tidak didukung. | [`backend/app/acquisition/normalize.py`](../backend/app/acquisition/normalize.py). |
@@ -68,7 +68,7 @@ mapping register; meter lain tanpa counter native tetap memakai integrasi.
 | Total energi rentang waktu | Untuk rentang < 7 hari atau batas yang bukan tengah malam WIB: per meter `delta = last(E) - first(E)` lalu jumlahkan delta `> 0` dari `readings_1min`. Untuk rentang tanggal sejajar >= 7 hari: energi aktif/reaktif memakai jumlah `last(E)-first(E)` per hari dari `daily_energy` untuk hari lengkap yang sudah dimaterialisasi; hari tepi / di luar jendela materialisasi memakai `readings_15min`. Energi semu memakai delta `readings_15min` pada rentang panjang karena view harian belum menyimpan kVAh. Delta negatif per meter diabaikan. | `get_energy_totals` di [`backend/app/services/queries.py`](../backend/app/services/queries.py); endpoint `GET /api/energy` di [`backend/app/api/readings.py`](../backend/app/api/readings.py); dipakai halaman History dan ringkasan. |
 | Energi aktif hari ini | Total energi aktif meter incoming (rumus baris di atas) dari awal hari lokal sampai sekarang. | `get_summary` di [`backend/app/services/queries.py`](../backend/app/services/queries.py). |
 | Ringkasan daya sistem | Menjumlahkan P, S, dan Q dari meter ber-role `incoming`. Query tidak menerapkan filter status offline pada daftar incoming; nilai terakhir yang tersimpan tetap dapat ikut terhitung. | `get_summary` di [`backend/app/services/queries.py`](../backend/app/services/queries.py). |
-| Jumlah meter per status | Menghitung banyak perangkat berstatus `online`, `warning`, dan `offline`; total perangkat = jumlah seluruh perangkat. | `get_summary` di [`backend/app/services/queries.py`](../backend/app/services/queries.py) dan fallback demo di [`frontend/src/lib/mock-data.ts`](../frontend/src/lib/mock-data.ts). |
+| Jumlah meter per status perangkat | Menghitung banyak perangkat berstatus `online`, `warning`, dan `offline`; total perangkat = jumlah seluruh perangkat. | `get_summary` di [`backend/app/services/queries.py`](../backend/app/services/queries.py) dan fallback demo di [`frontend/src/lib/mock-data.ts`](../frontend/src/lib/mock-data.ts). |
 | Time series tanpa bucket, satu meter | Mengembalikan pembacaan tersimpan tanpa menghitung ulang nilai per-meter. | Cabang raw per-device di [`backend/app/services/queries.py`](../backend/app/services/queries.py). |
 | Time series tanpa bucket, beberapa meter | Tidak dikelompokkan per timestamp persis (tiap meter dibaca pada detik berbeda). Diproses sebagai bucket `1 minute` (`AGGREGATE_RAW_INTERVAL`) dengan rumus bucket di bawah. |
 | Sumber data time series ber-bucket | Semua bucket `1m`–`1d` (dan raw gabungan) untuk grafik dibaca dari continuous aggregate `readings_1min` lalu di-`time_bucket` ulang. Nilai rata-rata = rata-rata dari rata-rata per menit (setara karena jumlah sampel per menit sama); energi = `last` per bucket. `readings_1min` memakai `materialized_only = false` sehingga menit terbaru ikut dihitung real-time. Agregat energi rentang tanggal panjang menggunakan `daily_energy` / `readings_15min` seperti baris di atas. |
@@ -76,9 +76,8 @@ mapping register; meter lain tanpa counter native tetap memakai integrasi.
 | Batas bucket harian | Bucket `1d` memakai `time_bucket('1 day', time, 'Asia/Jakarta')` sehingga satu hari = 00:00–24:00 WIB. Bucket lain memakai `time_bucket` biasa. Label titik (`HH:MM`) ditampilkan dalam waktu lokal. | `_bucket_expr` dan `_point` di [`backend/app/services/queries.py`](../backend/app/services/queries.py). |
 | Rata-rata dalam bucket per meter | P, S, Q, V, I, f, dan THD-I memakai `AVG` (atas nilai per menit `readings_1min`); energi memakai nilai terakhir (`last`) pada bucket; PF per meter di bucket = `AVG(P) / AVG(S)` (PF dari agregat tidak dipakai). | Subquery bucket per meter di [`backend/app/services/queries.py`](../backend/app/services/queries.py). |
 | Gabungan meter di bucket | P, S, Q, dan energi per-meter dijumlahkan; V, I, f, dan THD-I antar-meter dirata-ratakan; PF gabungan = `Σ AVG(P per meter) / Σ AVG(S per meter)`. | Query akhir bucket di [`backend/app/services/queries.py`](../backend/app/services/queries.py). |
-| Continuous aggregate 1 menit dan 15 menit | Register energi memakai nilai `last` per bucket; agregat 15 menit juga merata-ratakan daya, V, I, f, dan PF. `readings_1min` melayani grafik dan rentang energi pendek; `readings_15min` melayani tepi rentang energi panjang serta menjadi sumber delta untuk rancangan losses ([rancangan](./loss-detection-design.md)). | View `readings_1min` dan `readings_15min` di [`database/init/01-schema.sql`](../database/init/01-schema.sql). |
+| Continuous aggregate 1 menit dan 15 menit | Register energi memakai nilai `last` per bucket; agregat 15 menit juga merata-ratakan daya, V, I, f, dan PF. `readings_1min` melayani grafik dan rentang energi pendek; `readings_15min` melayani tepi rentang energi panjang. | View `readings_1min` dan `readings_15min` di [`database/init/01-schema.sql`](../database/init/01-schema.sql). |
 | Rollup energi harian | Hari = `time_bucket('1 day', time, 'Asia/Jakarta')` (00:00 WIB). `energy_kwh = last(kWh) - first(kWh)` dan `energy_kvarh = last(kVARh) - first(kVARh)`; daya puncak = `MAX(P)`; PF rata-rata = `AVG(PF)`. API memakai rollup kWh/kVARh untuk hari lengkap pada rentang tanggal >= 7 hari. Rollup tidak mencakup kVAh dan hari berjalan belum dimaterialisasi, sehingga kVAh / tepi rentang memakai `readings_15min`. | View `daily_energy` di [`database/init/01-schema.sql`](../database/init/01-schema.sql); migrasi DB berjalan di [`database/migrations/001-daily-energy-wib.sql`](../database/migrations/001-daily-energy-wib.sql); pemakaian API di `get_energy_totals`. |
-| Peringkat severity alarm perangkat | Critical dipetakan ke 2, warning ke 1, lainnya ke 0; perangkat memakai nilai maksimum severity alarm yang masih terbuka. | `_severity_rank` di [`backend/app/services/queries.py`](../backend/app/services/queries.py). |
 
 Optimasi rollup hanya mengubah query histori `GET /api/energy` untuk rentang
 tanggal panjang; tidak mengubah ingest atau live telemetry. Summary hari
@@ -97,11 +96,12 @@ pertama hari berikutnya.
 | Nilai kosong | Nilai yang tidak tersedia dari API (`null`) tetap `null` di frontend dan ditampilkan `–`, bukan `0`. Saat dijumlahkan (total panel/demo), `null` diperlakukan sebagai 0. | `formatNumber` di [`frontend/src/lib/format.ts`](../frontend/src/lib/format.ts); pemetaan di [`frontend/src/lib/api.ts`](../frontend/src/lib/api.ts). |
 | Tanggal & jam di frontend | Semua tanggal "hari ini", rentang History (00:00:00–23:59:59.999), preset tanggal, dan label jam memakai WIB (`Asia/Jakarta`, `+07:00`), tidak bergantung zona waktu browser. | [`frontend/src/lib/time.ts`](../frontend/src/lib/time.ts). |
 | Total panel | Untuk meter dalam panel, kecualikan role `outcoming` dan meter offline; jumlahkan P, S, Q, dan kWh. | [`frontend/src/lib/device-data.ts`](../frontend/src/lib/device-data.ts); fixture panel juga dihitung di [`frontend/src/lib/mock-data.ts`](../frontend/src/lib/mock-data.ts). |
-| Persentase status perangkat | `round(jumlah status / total perangkat × 100)`; jika total 0, hasil 0%. | [`frontend/src/components/dashboard/device-status-summary.tsx`](../frontend/src/components/dashboard/device-status-summary.tsx). |
+| Persentase status perangkat | Untuk masing-masing status Online, Warning, dan Offline: `round(jumlah perangkat berstatus tersebut / total perangkat × 100)`; jika total 0, hasil 0%. | [`frontend/src/components/dashboard/device-status-summary.tsx`](../frontend/src/components/dashboard/device-status-summary.tsx). |
 | Ringkasan histori | Energi kWh/kVARh/kVAh diambil dari `GET /api/energy` (jumlah delta per meter, lihat tabel backend). Hanya pada mode demo (`NEXT_PUBLIC_DEMO_MODE=true`) dipakai `max(0, energi titik terakhir - energi titik pertama)` dari fixture. Puncak daya = maksimum seri; rata-rata P = `ΣP / jumlah titik`. Titik tanpa nilai (`null`) tidak ikut dihitung; bila tidak ada titik bernilai, hasil ditampilkan `–`. | [`frontend/src/app/history/page.tsx`](../frontend/src/app/history/page.tsx). |
 | PF rata-rata histori | Rata-rata P dibagi rata-rata S (hanya titik bernilai). UI menampilkan `–` jika rata-rata S kosong atau nol. | [`frontend/src/app/history/page.tsx`](../frontend/src/app/history/page.tsx). |
-| Ringkasan Power Quality | Menentukan THD-I maksimum, THD-U maksimum per panel, serta frekuensi minimum/maksimum dan jumlah meter yang melewati ambang. | [`frontend/src/app/power-quality/page.tsx`](../frontend/src/app/power-quality/page.tsx). |
-| Skala progress THD | `min(100, THD-I / ambang_kritis × 100)` sebagai lebar progress bar. | [`frontend/src/app/power-quality/page.tsx`](../frontend/src/app/power-quality/page.tsx). |
+| Ringkasan Power Quality | Menentukan THD-I maksimum, THD-U maksimum per panel, serta frekuensi minimum/maksimum. | [`frontend/src/app/power-quality/page.tsx`](../frontend/src/app/power-quality/page.tsx). |
+| Kategori status THD-I | `null` → unsupported; `THD-I >= 8%` → critical; `5% <= THD-I < 8%` → warning; selainnya → ok. Progress panel = `min(100, THD-I maksimum / 8 × 100)`. | `thdSeverity` dan `THD_THRESHOLDS` di [`frontend/src/lib/meter-models.ts`](../frontend/src/lib/meter-models.ts); [`frontend/src/app/power-quality/page.tsx`](../frontend/src/app/power-quality/page.tsx), [`frontend/src/components/dashboard/thd-device-details.tsx`](../frontend/src/components/dashboard/thd-device-details.tsx). |
+| Kategori status frekuensi | Untuk frekuensi `f`: deviasi = `abs(f - 50 Hz)`; `>= 1 Hz` → critical, `>= 0.5 Hz` → warning, selainnya → ok. `null` atau 0 → unsupported. | `frequencySeverity` dan `FREQUENCY_THRESHOLDS` di [`frontend/src/lib/meter-models.ts`](../frontend/src/lib/meter-models.ts); [`frontend/src/app/power-quality/page.tsx`](../frontend/src/app/power-quality/page.tsx), [`frontend/src/components/dashboard/thd-device-details.tsx`](../frontend/src/components/dashboard/thd-device-details.tsx). |
 
 **Perbedaan agregasi sumber:** ringkasan backend menjumlahkan incoming tanpa
 memfilter status offline, sedangkan fallback demo `getTotals()` di
@@ -109,96 +109,12 @@ memfilter status offline, sedangkan fallback demo `getTotals()` di
 mengeluarkan meter offline. Fallback demo juga menjumlahkan nilai energi fixture,
 bukan menghitung delta dari histori telemetry.
 
-## 4. Alarm dan status perangkat
+## 4. Status koneksi perangkat
 
-### Ambang backend
-
-Implementasi di [`backend/app/services/alarms.py`](../backend/app/services/alarms.py).
-Ambang divalidasi oleh `AlarmThresholds` di
-[`backend/app/schemas.py`](../backend/app/schemas.py), disimpan pada tabel
-`alarm_settings`, dan dapat diubah admin pada
-[`frontend/src/app/admin/thresholds/page.tsx`](../frontend/src/app/admin/thresholds/page.tsx)
-melalui `GET/PUT /api/admin/alarm-thresholds`. Nilai yang disimpan dipakai
-mulai dari siklus evaluasi telemetry berikutnya; perubahan dicatat di audit
-log. Nilai bawaan tetap:
-
-| Metrik | Rumus / kondisi warning | Kondisi critical |
-|---|---|---|
-| Metrik | Nilai bawaan warning | Nilai bawaan critical |
-|---|---:|---:|
-| Power factor | `0.90` | `0.85` |
-| Tegangan L-L (antar-fasa), rentang bawah/atas | `385 / 415 V` | `350 / 440 V` |
-| Deviasi frekuensi dari 50 Hz | `0.5 Hz` | `1.0 Hz` |
-| THD arus | `5%` | `8%` |
-| Unbalance tegangan | `2%` | `5%` |
-| Beban terhadap daya rating | `0.80` | `0.95` |
-
-Saat evaluasi, kondisi PF adalah `PF < kritis`, lalu `PF < warning`;
-tegangan L-L adalah `V < batas_bawah` atau `V > batas_atas`; deviasi
-frekuensi adalah `abs(f - 50 Hz) > batas`; THD-I memakai `>=`; unbalance
-tegangan dan beban memakai `>`. L-N memakai batas L-L dibagi `sqrt(3)` dan
-dibulatkan satu desimal. Untuk tegangan dipilih input terukur dengan prioritas
-`voltage_ln`, `voltage_ll`, lalu `voltage` (dianggap L-L).
-
-Tegangan dan frekuensi hanya dievaluasi jika nilainya lebih dari nol. PF, THD
-arus, dan unbalance dievaluasi bila input tidak `null`. Beban adalah
-`P / rated_power_kW` dan hanya dievaluasi bila daya rating dan P bernilai
-truthy. Validasi ambang menuntut batas kritis tegangan melingkupi rentang
-warning; `0 < PF kritis <= PF warning <= 1`; batas frekuensi positif dan
-critical lebih besar dari warning; THD/unbalance nonnegatif dengan critical
-lebih besar dari warning; serta `0 < beban warning < beban critical <= 1`.
-
-Aturan ini berlaku untuk alarm telemetry backend, baik data meter maupun
-simulator; alarm `offline` dikelola terpisah. Nilai batas yang sama belum
-mengubah indikator severity pada halaman Power Quality, yang tetap memakai
-ambang frontend-nya sendiri.
-
-Batas L-N = batas L-L dibagi √3 (dibulatkan 1 desimal). Alarm tegangan memakai
-tegangan yang benar-benar diukur meter: `voltage_ln` bila ada, lalu
-`voltage_ll`, lalu `voltage` (dianggap L-L) untuk payload lama. Pesan alarm
-menyebut jenis tegangannya (L-N atau L-L).
-
-### Delay dan hysteresis alarm
-
-Implementasi `apply_alarms` di
-[`backend/app/services/alarms.py`](../backend/app/services/alarms.py), berlaku
-untuk telemetry produksi maupun simulator (alarm `offline` dikelola terpisah):
-
-- **Delay aktif:** alarm baru dibuat bila kondisi abnormal (ambang di atas)
-  terdeteksi terus-menerus selama `waktu_sekarang - waktu_pertama_abnormal >=
-  ALARM_ON_DELAY_SECONDS` (default 30 detik). Kondisi yang hilang sebelum itu
-  diabaikan. Waktu yang dipakai adalah timestamp telemetry.
-- **Deadband:** alarm yang sudah aktif dievaluasi dengan ambang yang digeser ke
-  arah normal: PF `+0.01`; tegangan L-L `±4 V`, L-N `±2.3 V` (1% nominal);
-  deviasi frekuensi `-0.1 Hz`; THD-I `-0.5` poin; unbalance V `-0.3` poin;
-  beban `-0.03` (3% kapasitas). Contoh: alarm PF < 0.90 tetap aktif sampai
-  PF ≥ 0.91.
-- **Delay normal:** alarm aktif di-clear bila nilai berada di luar deadband
-  selama `>= ALARM_OFF_DELAY_SECONDS` (default 30 detik).
-- Severity alarm aktif mengikuti evaluasi ambang normal; di zona deadband
-  memakai evaluasi ber-deadband.
-- **Notifikasi Telegram:** alarm berseverity `critical` dikirim sekali
-  (`EMS ALARM KRITIS`); notifikasi pulih (`EMS ALARM PULIH`) dikirim saat alarm
-  di-clear atau turun ke `warning`.
-
-### Status, threshold UI, dan timeout
-
-- Form ambang alarm mengubah nilai beban dari persen UI menjadi fraksi untuk
-  API (`80% -> 0.80`). Batas tampilan L-N dihitung dari batas L-L dibagi
-  `sqrt(3)` dan dibulatkan satu desimal; penghitungan alarm backend mengikuti
-  aturan yang sama. Implementasi UI ada di
-  [`frontend/src/app/admin/thresholds/page.tsx`](../frontend/src/app/admin/thresholds/page.tsx).
-- Deviasi frekuensi yang ditampilkan UI: `abs(f - 50 Hz)`. Status warning
-  dimulai pada `>= 0.5 Hz`, critical pada `>= 1.0 Hz`; aturan UI berada di
-  [`frontend/src/lib/meter-models.ts`](../frontend/src/lib/meter-models.ts).
-  Ini sedikit berbeda dari kondisi backend yang memakai `>` bukan `>=`.
-- Severity THD UI: critical jika `THD-I >= 8%`, warning jika `>= 5%`; lihat
-  fungsi `thdSeverity` di [`frontend/src/lib/meter-models.ts`](../frontend/src/lib/meter-models.ts).
-- Umur telemetry: `age_seconds = waktu_sekarang - last_seen_at`. Status koneksi
-  dibandingkan dengan batas warning/offline konfigurasi; heartbeat dievaluasi
-  dengan selisih waktu yang sama. Implementasi ada di
-  [`backend/app/services/realtime.py`](../backend/app/services/realtime.py)
-  dan [`backend/app/main.py`](../backend/app/main.py).
+Umur telemetry dihitung sebagai `age_seconds = waktu_sekarang - last_seen_at`.
+Status koneksi ditentukan dari selisih waktu tersebut. Implementasi ada di
+[`backend/app/services/realtime.py`](../backend/app/services/realtime.py)
+dan [`backend/app/main.py`](../backend/app/main.py).
 - Rate limit laporan client error: buang timestamp laporan jika
   `waktu_monotonic_sekarang - waktu_laporan > 60 detik`; tolak request jika
   masih ada 30 laporan dalam jendela tersebut. Implementasi di

@@ -176,7 +176,7 @@ function UserForm({
       <Field
         label="Role"
         htmlFor="user-role"
-        hint="Viewer: hanya melihat data. Admin: kelola akun, device, dan acknowledge alarm."
+        hint="Viewer: hanya melihat data. Admin: kelola akun dan device."
       >
         <select
           id="user-role"

@@ -233,7 +233,7 @@ function DeviceForm({
         <Field
           label="Kode device"
           htmlFor="dev-code"
-          hint={device ? "Kode tidak bisa diubah (dipakai di data & alarm)." : "Format PM-LOKASI-NN, mis. PM-MCC5-01"}
+          hint={device ? "Kode tidak bisa diubah setelah dibuat." : "Format PM-LOKASI-NN, mis. PM-MCC5-01"}
         >
           <input
             id="dev-code"
@@ -329,17 +329,6 @@ function DeviceForm({
             ) : null}
             <option value={OTHER_MODEL}>Lainnya (model/merek baru)...</option>
           </select>
-        </Field>
-        <Field label="Daya rating (kW)" htmlFor="dev-rated" hint="Opsional. Dipakai untuk alarm beban lebih.">
-          <input
-            id="dev-rated"
-            type="number"
-            min="0"
-            step="any"
-            value={form.ratedPowerKw}
-            onChange={(event) => set("ratedPowerKw", event.target.value)}
-            className={inputClass}
-          />
         </Field>
         {!supported ? (
           <>
@@ -533,7 +522,7 @@ function DevicesManager() {
 
   async function toggleActive(device: DeviceConfig) {
     const message = device.isActive
-      ? `Nonaktifkan ${device.id} (${device.name})?\n\nMeter tidak lagi dibaca dan tidak tampil di dashboard. Alarm aktifnya ditutup. Data riwayat TETAP tersimpan dan meter bisa diaktifkan kembali.`
+      ? `Nonaktifkan ${device.id} (${device.name})?\n\nMeter tidak lagi dibaca dan tidak tampil di dashboard. Data riwayat TETAP tersimpan dan meter bisa diaktifkan kembali.`
       : `Aktifkan kembali ${device.id} (${device.name})?`;
     if (!window.confirm(message)) return;
     setPendingId(device.id);

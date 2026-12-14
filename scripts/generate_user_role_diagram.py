@@ -4,7 +4,6 @@ Sumber hak akses (cek ulang bila role berubah):
 - backend/app/api/__init__.py   : router yang wajib login (LOGIN_REQUIRED)
 - backend/app/api/deps.py       : get_current_user, require_admin
 - backend/app/api/admin.py      : seluruh /api/admin/* khusus admin
-- backend/app/api/alarms.py     : acknowledge alarm khusus admin
 - backend/app/api/auth.py       : login, logout, me, change-password
 
 Jalankan:  py scripts/generate_user_role_diagram.py
@@ -111,7 +110,6 @@ _view = [
     ("uc_history", "Lihat History\n(grafik & total energi)"),
     ("uc_pq", "Lihat Power Quality\n(THD, unbalance, per fasa)"),
     ("uc_devices", "Lihat daftar Device\n& status meter"),
-    ("uc_alarms", "Lihat Alarm"),
 ]
 VIEW_CASES = [
     UseCase(cid, text, VIEW_X, 145 + i * VIEW_STEP, VIEW_W, VIEW_H) for i, (cid, text) in enumerate(_view)
@@ -123,8 +121,6 @@ ADMIN_MAIN = [
     UseCase("uc_users", "Kelola Akun", MAIN_X, 300, MAIN_W, MAIN_H, True),
     UseCase("uc_devmgmt", "Kelola Device", MAIN_X, 600, MAIN_W, MAIN_H, True),
     UseCase("uc_audit", "Lihat Audit Log", MAIN_X, 760, MAIN_W, MAIN_H, True),
-    UseCase("uc_ack", "Acknowledge Alarm", MAIN_X, 870, MAIN_W, MAIN_H, True),
-    UseCase("uc_thresholds", "Atur Ambang Alarm", MAIN_X, 945, MAIN_W, MAIN_H, True),
 ]
 _user_subs = [
     ("uc_u_search", "Cari & filter akun"),
@@ -152,7 +148,7 @@ BY_ID = {c.id: c for c in ALL_CASES}
 # (sumber, tujuan, jenis)
 ASSOC = [(VIEWER, c) for c in VIEW_CASES] + [(ADMIN, c) for c in ADMIN_MAIN]
 INCLUDES = [("uc_users", s.id) for s in USER_SUBS] + [("uc_devmgmt", s.id) for s in DEV_SUBS]
-EXTENDS = [("uc_ack", "uc_alarms")]  # acknowledge memperluas "Lihat Alarm"
+EXTENDS: list[tuple[str, str]] = []
 
 NOTES = [
     "Catatan:",

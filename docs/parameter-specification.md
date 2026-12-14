@@ -92,7 +92,7 @@ Parameter tidak dikumpulkan semua lewat Modbus. Ada tiga lapis dengan alasan ber
 
 ELITE440 menyediakan **flag status** pada register `40750–40751` (offset
 `749`, UInt32 high-word-first): bit 4 = voltage imbalance dan bit 14 = current
-imbalance. Flag ini menandakan status/kondisi alarm dan tidak menyatakan besar
+imbalance. Flag ini menandakan kondisi yang terdeteksi dan tidak menyatakan besar
 unbalance dalam persen, sehingga tidak dipetakan ke kolom nilai persentase.
 Flag tersedia pada payload real-time; tabel readings tetap hanya menyimpan
 nilai unbalance numerik bila meter menyediakannya.
@@ -275,17 +275,6 @@ Partition 1 hari per chunk. Index `(device_id, time DESC)`.
 > dan volumenya 3× lebih besar. Query per-fasa lebih sering dipakai saat
 > troubleshooting MCC.
 
-### 6.4 Tabel `alarms`
-
-| Kolom | Tipe |
-|---|---|
-| id | SERIAL PK |
-| device_id | INT FK |
-| severity | TEXT (critical / warning / info) |
-| message | TEXT |
-| acknowledged | BOOLEAN |
-| triggered_at | TIMESTAMPTZ |
-
 ---
 
 ## 7. Aturan agregasi
@@ -365,9 +354,8 @@ parameter per-detik selamanya, atau polling register energy tiap 1 detik.
 | **Real-time** | Per panel: kW, kVA, kVAR, kWh | agregasi panel |
 | **History** | Chart kW + kVA + kVAR; ringkasan peak & PF | timeseries |
 | **History** | Energy: kWh, kVARh, kVAh | timeseries (kVAh turunan) |
-| **Power Quality** | THD-I, THD-U, unbalance, deviasi frekuensi, detail per fasa | opsional + `phase_readings` |
+| **Power Quality** | THD-I, THD-U, unbalance, frekuensi, detail per fasa | opsional + `phase_readings` |
 | **Devices** | **Hanya identitas**: device, merk, status, last seen | — |
-| **Alarms** | Ambang PF, THD, tegangan, frekuensi, offline | `alarms` |
 
 > Menu **Devices** sengaja tidak menampilkan nilai pengukuran — seluruhnya sudah
 > tersedia di menu **Real-time**. Fungsi Devices = inventaris + status koneksi.
@@ -377,50 +365,9 @@ parameter per-detik selamanya, atau polling register energy tiap 1 detik.
 - Semua meter memiliki kapabilitas THD-I; EM220 tidak menyediakan THD-U.
 - Nilai yang belum pernah diterima atau meter offline ditampilkan sebagai "-",
   bukan dikelompokkan sebagai meter tanpa dukungan.
-- Ambang status THD (acuan IEC 61000-4-30):
-
-| THD-I | Status |
-|---|---|
-| < 3% | baik |
-| 3–5% | perlu perhatian |
-| 5–8% | tidak sesuai standar |
-| ≥ 8% | kritis |
-
 ---
 
-## 10. Aturan alarm
-
-| Parameter | Warning | Critical | Sumber |
-|---|---|---|---|
-| Power factor | < 0,90 | < 0,85 | turunan |
-| Tegangan | di luar 385–415 V | di luar 350–440 V | inti |
-| **Frekuensi** | deviasi > 0,5 Hz dari 50 Hz | deviasi > 1,0 Hz | inti |
-| THD-I | ≥ 5% | ≥ 8% | opsional |
-| Unbalance tegangan | > 2% | > 5% | opsional |
-| Offline | heartbeat > 30 detik | > 3 menit | status |
-| Beban | > 80% kapasitas | > 95% kapasitas | inti |
-
-> Ambang THD berlaku pada semua meter; ambang unbalance hanya berlaku pada
-> meter yang mendukung pengukuran unbalance.
-> Ambang frekuensi mengacu IEC 61000-4-30 untuk grid 50 Hz.
-
-### 10.1 Frekuensi sebagai parameter kualitas daya
-
-Frekuensi diukur **semua** meter (tidak ada yang ограничен seperti THD), tapi
-tetap ditampilkan terpisah karena merupakan indikator kualitas daya, bukan
-konsumsi energi.
-
-- Di halaman **Real-time**, frekuensi muncul sebagai metrik biasa di baris ketiga
-  kartu meter (Tegangan / Arus / Frekuensi).
-- Di halaman **Power Quality**, ada kartu "Deviasi Frekuensi" yang memisahkan
-  meter yang keluar toleransi ±0,5 Hz dari nominal 50 Hz.
-- Bandingkan antar meter: deviasi yang **seragam** di semua meter menandakan
-  masalah di sisi grid (PLN/genset), sedangkan deviasi yang hanya di satu meter
-  menandakan masalah lokal (mis. harmonik dari motor pelletizer).
-
----
-
-## 11. Checklist commissioning
+## 10. Checklist commissioning
 
 **Per meter**
 
@@ -450,7 +397,7 @@ konsumsi energi.
 
 ---
 
-## 12. Pertanyaan terbuka untuk tim elektrikal
+## 11. Pertanyaan terbuka untuk tim elektrikal
 
 1. **Topologi MCC** — apakah MCC 1–4 dan MCC Pellet 1–3 disuplai dari LVMDP
    atau MVMDP? Ini menentukan apakah aturan agregasi §7.1 sudah benar.

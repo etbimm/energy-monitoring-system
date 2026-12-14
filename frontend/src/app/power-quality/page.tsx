@@ -35,7 +35,7 @@ export default function PowerQualityPage() {
     (d) => (d.thdCurrent ?? 0) >= THD_THRESHOLDS.warning,
   );
 
-  // Frekuensi: seluruh meter mendukungnya, tapi meter offline tidak punya data
+  // Frekuensi: seluruh meter mendukungnya, tapi meter offline tidak punya data.
   const live = devices.filter(
     (d): d is typeof d & { frequency: number } =>
       d.status !== "offline" && d.frequency !== null && d.frequency > 0,

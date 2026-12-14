@@ -19,8 +19,8 @@ py scripts/generate_user_role_diagram.py
 ## Matriks hak akses
 
 Diturunkan dari kode: `backend/app/api/__init__.py` (router wajib login),
-`backend/app/api/deps.py` (`get_current_user`, `require_admin`),
-`backend/app/api/admin.py`, dan `backend/app/api/alarms.py`.
+`backend/app/api/deps.py` (`get_current_user`, `require_admin`), dan
+`backend/app/api/admin.py`.
 
 | Use case | Halaman | Endpoint | Viewer | Admin |
 |---|---|---|:-:|:-:|
@@ -31,11 +31,8 @@ Diturunkan dari kode: `backend/app/api/__init__.py` (router wajib login),
 | Lihat History | `/history` | `GET /api/readings`, `/api/energy` | ✅ | ✅ |
 | Lihat Power Quality | `/power-quality` | `GET /api/devices` | ✅ | ✅ |
 | Lihat daftar Device | `/devices` | `GET /api/devices` | ✅ | ✅ |
-| Lihat Alarm | `/alarms` | `GET /api/alarms` | ✅ | ✅ |
-| Acknowledge Alarm | `/alarms` | `POST /api/alarms/{id}/acknowledge` | ❌ | ✅ |
 | Kelola Akun (cari, tambah, ubah, reset password, nonaktifkan, hapus) | `/admin/users` | `/api/admin/users*` | ❌ | ✅ |
 | Kelola Device (tambah, edit, nonaktifkan) | `/admin/devices` | `/api/admin/devices*`, `/device-models`, `/device-options` | ❌ | ✅ |
-| Kelola Ambang Alarm | `/admin/thresholds` | `GET/PUT /api/admin/alarm-thresholds` | ❌ | ✅ |
 | Lihat Audit Log | `/admin/audit` | `GET /api/admin/audit-log` | ❌ | ✅ |
 
 Akses tanpa login ke halaman monitoring dan endpoint data/admin dibalas `401`

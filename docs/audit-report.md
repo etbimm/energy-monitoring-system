@@ -83,7 +83,7 @@ pada konfigurasi host dan firewall. Nilai `.env` aktual tidak diperiksa.
 **Dampak**
 
 Klien yang memiliki kredensial broker berpotensi menerbitkan telemetry atas
-nama device aktif lain, lalu memengaruhi histori, status, dan alarm. Dampaknya
+nama device aktif lain, lalu memengaruhi histori dan status perangkat. Dampaknya
 bergantung pada keterjangkauan broker dan distribusi kredensial.
 
 **Rekomendasi**
@@ -132,10 +132,6 @@ yang dapat mengamati atau memanipulasi lalu lintas jaringan. `HttpOnly` dan
 
 - Ringkasan daya menjumlahkan semua baris dengan `role == "incoming"`:
   [queries.py](../backend/app/services/queries.py#L430).
-- Rancangan energy balance menyebut topologi MVMDP/LVMDP masih asumsi dan
-  memperingatkan potensi penghitungan ganda:
-  [loss-detection-design.md](./loss-detection-design.md).
-
 **Dampak**
 
 Jika suatu meter incoming berada di sisi hulu meter incoming lain, penjumlahan
