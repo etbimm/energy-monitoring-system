@@ -103,48 +103,19 @@ tersedia. Dalam jendela 15 menit, throttle membatasi 5 kegagalan per kombinasi
 IP/akun, 20 per IP, 10 per akun, dan 10.000 secara global. Broker MQTT wajib
 login; gunakan akun sesuai konfigurasi di `.env`.
 
-## Error log dan notifikasi Telegram
+## Error log
 
-Fitur pencatatan insiden dan notifikasi Telegram dinonaktifkan secara default
-(`ERROR_REPORTING_ENABLED=false`). Saat nonaktif, reporter tidak menyimpan
-status insiden ke `notification_state` dan tidak mengirim pesan Telegram.
-Kode fitur tetap tersedia; ubah nilainya menjadi `true` di `.env` lalu
-jalankan ulang backend dan acquisition untuk mengaktifkannya kembali.
+Error backend, database, MQTT, dan acquisition dicatat pada log aplikasi.
+Nilai kredensial disamarkan sebelum dicatat. Pelaporan error jaringan dari
+frontend ke backend dinonaktifkan secara default; atur
+`ERROR_REPORTING_ENABLED=true` di `.env` untuk mengaktifkan endpoint yang
+dibatasi per alamat IP. Laporan tersebut hanya masuk ke log backend.
 
-Log operasional aplikasi tetap dapat dilihat melalui log container. Saat fitur
-diaktifkan, error backend, database, MQTT, akuisisi/Modbus, dan koneksi API dari
-frontend dicatat sebagai insiden; error baru mengirim satu pesan Telegram dan
-satu pesan pemulihan setelah koneksi normal kembali.
+Lihat log dengan:
 
-Untuk mengaktifkannya kembali:
-
-1. Atur `ERROR_REPORTING_ENABLED=true`.
-2. Buat bot melalui BotFather, kirim `/start` ke bot, lalu dapatkan chat ID.
-3. Simpan konfigurasi berikut di `.env` pada root project. Jangan commit token:
-
-   ```dotenv
-   TELEGRAM_BOT_TOKEN=token-dari-botfather
-   TELEGRAM_CHAT_ID=id-chat-telegram
-   ```
-
-4. Terapkan konfigurasi dengan menjalankan `docker compose up --build -d`.
-5. Lihat log sewaktu-waktu dengan:
-
-   ```powershell
-   docker compose logs -f backend acquisition
-   ```
-
-Aturan notifikasi:
-
-- **Meter offline** hanya dilaporkan oleh backend (berdasarkan data terakhir
-  > 3 menit). Acquisition hanya mencatat log, sehingga satu kejadian = satu pesan.
-- Status notifikasi aktif disimpan di tabel `notification_state`, sehingga
-  restart service tidak mengirim ulang error yang sama.
-
-Peringatan koneksi dari browser dikirim best-effort. Jika backend sepenuhnya
-tidak dapat dijangkau, browser tidak bisa meneruskan error ke Telegram; error
-tersebut tetap terlihat di console browser. Kegagalan proses/container yang
-berhenti total juga memerlukan pemantau eksternal untuk memberi notifikasi.
+```powershell
+docker compose logs -f backend acquisition
+```
 
 ## Tes
 

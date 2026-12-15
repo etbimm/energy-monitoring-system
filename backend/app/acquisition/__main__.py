@@ -16,7 +16,7 @@ from app.acquisition.profiles import PROFILES, get_profile, register_capabilitie
 from app.acquisition.scheduling import group_by_gateway, next_deadline
 from app.acquisition.simulator import prime_counter, simulate_telemetry
 from app.config import get_settings
-from app.services.error_reporting import report_error, resolve_error
+from app.services.error_reporting import report_error
 from app.services.reconnect import backoff_delay
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -52,9 +52,8 @@ async def load_devices(dsn: str) -> list[dict]:
         await conn.close()
 
 
-# Notifikasi Telegram "meter offline" hanya dikirim backend (offline watcher,
-# berdasarkan last_seen_at). Acquisition cukup mencatat log saat status baca
-# meter berubah, agar satu kejadian tidak menghasilkan dua notifikasi.
+# Status offline ditentukan backend dari last_seen_at. Acquisition hanya
+# mencatat perubahan hasil baca meter agar log tidak berulang setiap siklus.
 _failing_meters: set[str] = set()
 
 
@@ -166,7 +165,6 @@ class Poller:
                         device.get("last_power"),
                         device.get("last_reactive_power"),
                     )
-            await resolve_error("database:acquisition", "Database kembali dapat diakses oleh acquisition.")
         except Exception as exc:
             await report_error(
                 "database:acquisition",
@@ -218,7 +216,6 @@ async def run() -> None:
                 username=settings.mqtt_username,
                 password=settings.mqtt_password,
             ) as mqtt:
-                await resolve_error("mqtt:acquisition", "Koneksi MQTT acquisition kembali normal.")
                 # Koneksi berhasil: backoff direset.
                 mqtt_attempt = 0
                 loop = asyncio.get_running_loop()

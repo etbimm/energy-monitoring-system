@@ -153,33 +153,18 @@ class AlarmTracker:
 tracker = AlarmTracker()
 
 
-@dataclass(frozen=True)
-class AlarmNotice:
-    """Notifikasi Telegram yang dikirim SETELAH transaksi ingest di-commit."""
-
-    action: str  # "report" | "resolve"
-    key: str
-    text: str
-
-
-def _notice_key(device: Device, alarm_type: str) -> str:
-    return f"alarm:{device.device_code}:{alarm_type}"
-
-
 async def apply_alarms(
     session: AsyncSession,
     device: Device,
     payload: dict,
     now: datetime | None = None,
     state: AlarmTracker | None = None,
-) -> tuple[list[Alarm], list[AlarmNotice]]:
+) -> list[Alarm]:
     """Evaluasi alarm telemetry dengan delay dan hysteresis.
 
     - Alarm baru dibuat hanya jika kondisi abnormal bertahan >= ALARM_ON_DELAY.
     - Alarm aktif baru dinyatakan normal jika nilai kembali melewati ambang +
       DEADBAND dan bertahan normal >= ALARM_OFF_DELAY.
-    - Alarm berseverity critical menghasilkan notifikasi Telegram; notifikasi
-      pulih dikirim saat alarm critical dinormalkan atau turun ke warning.
     """
     settings = get_settings()
     now = now or _now()
@@ -191,7 +176,6 @@ async def apply_alarms(
         for t, sev, msg in evaluate_conditions(payload, device, hysteresis=True, thresholds=thresholds)
     }
     created: list[Alarm] = []
-    notices: list[AlarmNotice] = []
 
     open_alarms = (
         await session.execute(
@@ -239,16 +223,6 @@ async def apply_alarms(
     for key in [k for k in state.pending_since if k[0] == device.id and k[1] not in strict]:
         state.pending_since.pop(key, None)
 
-    for alarm in [*open_by_type.values(), *created]:
-        notice_key = _notice_key(device, alarm.alarm_type)
-        label = f"{device.name} ({device.device_code})"
-        if alarm.cleared_at is None and alarm.severity == "critical":
-            notices.append(AlarmNotice("report", notice_key, f"{label}: {alarm.message}"))
-        else:
-            notices.append(
-                AlarmNotice("resolve", notice_key, f"{label}: alarm {alarm.alarm_type} tidak lagi kritis.")
-            )
-
     if created:
         await session.flush()
         for alarm in created:
@@ -265,17 +239,7 @@ async def apply_alarms(
                     },
                 }
             )
-    return created, notices
-
-
-async def send_alarm_notices(notices: list[AlarmNotice]) -> None:
-    from app.services.error_reporting import error_reporter
-
-    for notice in notices:
-        if notice.action == "report":
-            await error_reporter.report(notice.key, notice.text, title="EMS ALARM KRITIS")
-        else:
-            await error_reporter.resolve(notice.key, notice.text, title="EMS ALARM PULIH")
+    return created
 
 
 async def set_offline_alarm(session: AsyncSession, device: Device, critical: bool) -> None:

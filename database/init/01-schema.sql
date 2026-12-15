@@ -108,14 +108,6 @@ CREATE INDEX IF NOT EXISTS idx_alarms_open
   ON alarms (device_id, alarm_type)
   WHERE cleared_at IS NULL;
 
--- Status notifikasi Telegram yang masih aktif (anti-duplikat antar proses
--- backend/acquisition dan antar restart).
-CREATE TABLE IF NOT EXISTS notification_state (
-  key           TEXT PRIMARY KEY,
-  summary       TEXT NOT NULL,
-  active_since  TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
 -- Ambang alarm yang dapat diubah admin lewat dashboard. Satu baris (id=1).
 -- Nilai bawaan sama dengan ambang yang sebelumnya hardcoded di alarms.py.
 CREATE TABLE IF NOT EXISTS alarm_settings (

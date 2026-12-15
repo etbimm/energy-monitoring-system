@@ -20,7 +20,7 @@ from app.models import Device
 from app.schemas import TelemetryIn
 from app.services.alarms import set_offline_alarm
 from app.services.auth import login_throttle
-from app.services.error_reporting import error_reporter, report_error, resolve_error
+from app.services.error_reporting import report_error
 from app.services.ingest import ingest_telemetry
 from app.services.mqtt import mqtt_subscriber
 from app.services.realtime import hub
@@ -64,7 +64,6 @@ async def offline_watcher() -> None:
                     f"Power meter {code} offline.",
                     f"Tidak ada data selama {age} detik." if age is not None else None,
                 )
-            await resolve_error("database:offline-watcher", "Database kembali normal.")
         except Exception as exc:
             await report_error(
                 "database:offline-watcher",
@@ -89,10 +88,6 @@ async def lifespan(_app: FastAPI):
     finally:
         mqtt_task.cancel()
         offline_task.cancel()
-        try:
-            await asyncio.wait_for(error_reporter.drain(), 5)
-        except Exception:
-            log.warning("Sebagian notifikasi Telegram belum terkirim saat shutdown")
         await login_throttle.aclose()
 
 
@@ -121,8 +116,6 @@ async def capture_api_errors(request: Request, call_next):
             key,
             f"API mengembalikan status {response.status_code} pada {request.method} {request.url.path}.",
         )
-    else:
-        await resolve_error(key, f"API {request.url.path} kembali normal.")
     return response
 
 

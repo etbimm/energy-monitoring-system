@@ -192,7 +192,7 @@ membangun frontend; UI akan menandai data fixture sebagai **Mode demo**.
 Mode simulator berbeda: ia membutuhkan layanan backend, database, dan MQTT,
 serta mengirim telemetry sintetis melalui sistem.
 
-## API dan notifikasi
+## API dan error log
 
 - Dokumentasi interaktif: `http://localhost:4000/docs`.
 - Health check publik: `GET /health`.
@@ -203,12 +203,10 @@ serta mengirim telemetry sintetis melalui sistem.
   `INGEST_API_KEY` diisi; bila diaktifkan, request wajib mengirim header
   `X-API-Key`.
 
-Pelaporan insiden dan notifikasi Telegram nonaktif secara default
-(`ERROR_REPORTING_ENABLED=false`). Untuk mengaktifkannya, isi
-`TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID`, atur
-`ERROR_REPORTING_ENABLED=true`, lalu jalankan ulang backend dan acquisition.
-Lihat [README backend](backend/README.md) untuk detail perilaku, konfigurasi,
-dan batasan notifikasi.
+Error backend dicatat pada log container. Pelaporan error jaringan dari
+frontend ke log backend nonaktif secara default
+(`ERROR_REPORTING_ENABLED=false`); atur nilainya menjadi `true` untuk
+mengaktifkannya. Lihat [README backend](backend/README.md) untuk detail.
 
 ## Database dan migrasi
 

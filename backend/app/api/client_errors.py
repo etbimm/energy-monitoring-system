@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from app.config import get_settings
 from app.schemas import ClientErrorIn
-from app.services.error_reporting import report_error, resolve_error
+from app.services.error_reporting import report_error
 
 router = APIRouter(prefix="/api", tags=["client-errors"])
 _REPORT_WINDOW_SECONDS = 60
@@ -61,16 +61,4 @@ async def client_error(payload: ClientErrorIn, request: Request) -> dict[str, bo
         f"frontend:{payload.key}",
         f"Frontend gagal mengakses API: {payload.summary}",
     )
-    return {"ok": True}
-
-
-@router.post("/client-errors/{key}/resolve")
-async def client_error_resolved(key: str) -> dict[str, bool]:
-    if not get_settings().error_reporting_enabled:
-        return {"ok": True}
-    if not key or len(key) > 120 or not all(
-        char.isalnum() or char in "._-" for char in key
-    ):
-        raise HTTPException(status_code=400, detail="ID error tidak valid.")
-    await resolve_error(f"frontend:{key}", "Koneksi API dari frontend kembali normal.")
     return {"ok": True}

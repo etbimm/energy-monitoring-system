@@ -7,7 +7,7 @@ import re
 
 from app.config import get_settings
 from app.db import SessionLocal
-from app.services.error_reporting import report_error, resolve_error
+from app.services.error_reporting import report_error
 from app.services.ingest import ingest_telemetry, validate_telemetry
 from app.services.mqtt_state import set_state
 from app.services.reconnect import backoff_delay
@@ -37,7 +37,6 @@ async def mqtt_subscriber() -> None:
                 # Koneksi berhasil: backoff direset dan status health menjadi ok.
                 attempt = 0
                 set_state("ok")
-                await resolve_error("mqtt:backend-subscriber", "Koneksi MQTT backend kembali normal.")
                 log.info("MQTT subscribe %s", topic)
                 async for message in client.messages:
                     try:
@@ -64,22 +63,10 @@ async def mqtt_subscriber() -> None:
                             f"Payload MQTT ditolak pada topic {message.topic}: {exc}",
                         )
                         continue
-                    await resolve_error(
-                        f"mqtt:identity-mismatch:{topic_code}",
-                        f"Identitas payload {topic_code} kembali cocok dengan topic MQTT.",
-                    )
-                    await resolve_error(
-                        f"mqtt:invalid-payload:{message.topic}",
-                        f"Payload MQTT pada topic {message.topic} kembali valid.",
-                    )
                     code = topic_code
                     try:
                         async with SessionLocal() as session:
                             await ingest_telemetry(session, payload, expected_device_code=topic_code)
-                        await resolve_error(
-                            f"database:ingest:{code}",
-                            f"Penyimpanan telemetry {code} kembali normal.",
-                        )
                     except Exception as exc:
                         await report_error(
                             f"database:ingest:{code}",

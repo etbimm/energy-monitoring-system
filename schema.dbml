@@ -127,14 +127,6 @@ Table "alarm_settings" {
   "updated_at" timestamptz [not null, default: `now()`]
 }
 
-Table "notification_state" {
-  "key" text [pk, not null]
-  "summary" text [not null]
-  "active_since" timestamptz [not null, default: `now()`]
-
-  Note: 'Status error/alarm aktif untuk mencegah notifikasi Telegram duplikat lintas proses dan restart.'
-}
-
 Ref "phase_readings_device_id_fkey":"devices"."id" <? "phase_readings"."device_id"
 
 Ref "readings_device_id_fkey":"devices"."id" <? "readings"."device_id"

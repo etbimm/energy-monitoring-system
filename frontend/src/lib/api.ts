@@ -160,19 +160,6 @@ async function reportClientNetworkError(key: string, path: string): Promise<void
   }
 }
 
-async function resolveClientNetworkError(key: string): Promise<void> {
-  if (!activeClientErrors.has(key)) return;
-  try {
-    const response = await fetch(
-      `${apiBaseUrl()}/api/client-errors/${encodeURIComponent(key)}/resolve`,
-      { method: "POST", cache: "no-store" },
-    );
-    if (response.ok) activeClientErrors.delete(key);
-  } catch {
-    // Keep the incident active so the next successful API request can resolve it.
-  }
-}
-
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   const method = init?.method ?? "GET";
@@ -191,7 +178,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
       `Backend tidak dapat dihubungi: ${error instanceof Error ? error.message : "kesalahan jaringan"}`,
     );
   }
-  void resolveClientNetworkError(clientError);
+  activeClientErrors.delete(clientError);
 
   if (!response.ok) {
     const body = await response.json().catch(() => null);

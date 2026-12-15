@@ -20,8 +20,6 @@ class Settings(BaseSettings):
     mqtt_password: str | None = None
     mqtt_topic_prefix: str = "ems"
 
-    telegram_bot_token: str | None = None
-    telegram_chat_id: str | None = None
     error_reporting_enabled: bool = False
 
     # Endpoint debug /internal/ingest nonaktif bila kosong. Bila diisi,

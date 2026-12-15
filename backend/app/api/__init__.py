@@ -14,8 +14,8 @@ from app.api.summary import router as summary_router
 LOGIN_REQUIRED = [Depends(get_current_user)]
 
 api_router = APIRouter()
-# Publik: health check, login/logout, dan laporan error jaringan dari frontend
-# (dikirim justru saat API tidak terjangkau; sudah dibatasi rate limit).
+# Publik: health check, login/logout, dan log error jaringan frontend
+# (dibatasi rate limit).
 api_router.include_router(health_router)
 api_router.include_router(auth_router)
 api_router.include_router(client_errors_router)

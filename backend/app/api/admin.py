@@ -36,7 +36,6 @@ from app.schemas import (
 )
 from app.services import audit
 from app.services.auth import hash_password, password_problem
-from app.services.error_reporting import resolve_error
 from app.services.realtime import hub
 from app.services.thresholds import load_thresholds, save_thresholds, set_cached_thresholds
 
@@ -418,8 +417,6 @@ async def update_device(
         await session.rollback()
         raise HTTPException(status_code=409, detail="Alamat Modbus sudah dipakai meter aktif lain.")
     await session.refresh(device)
-    if before.get("is_active") is True and not device.is_active:
-        await resolve_error(f"meter:{device.device_code}", f"Power meter {device.device_code} dinonaktifkan.")
     return _device_out(device)
 
 

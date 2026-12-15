@@ -116,14 +116,6 @@ Partition: 1 hari per chunk. Index `(device_id, time DESC)`.
 | detail | JSONB | perubahan `{field: {from, to}}` atau info tambahan (IP) |
 | created_at | TIMESTAMPTZ | |
 
-### notification_state
-
-| Kolom | Tipe | Keterangan |
-|---|---|---|
-| key | TEXT PK | kunci notifikasi aktif |
-| summary | TEXT | ringkasan error yang sudah dilaporkan |
-| active_since | TIMESTAMPTZ | waktu notifikasi menjadi aktif |
-
 ## Agregasi & Energy Delta
 
 ### Hindari double counting

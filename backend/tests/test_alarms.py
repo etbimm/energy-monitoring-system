@@ -106,11 +106,11 @@ async def _step(session, state, seconds, pf):
 @pytest.mark.asyncio
 async def test_alarm_waits_for_on_delay():
     session, state = FakeSession(), AlarmTracker()
-    created, _ = await _step(session, state, 0, 0.88)
+    created = await _step(session, state, 0, 0.88)
     assert created == []
-    created, _ = await _step(session, state, 15, 0.88)
+    created = await _step(session, state, 15, 0.88)
     assert created == []
-    created, _ = await _step(session, state, 30, 0.88)
+    created = await _step(session, state, 30, 0.88)
     assert [a.alarm_type for a in created] == ["power_factor"]
 
 
@@ -119,7 +119,7 @@ async def test_short_spike_does_not_create_alarm():
     session, state = FakeSession(), AlarmTracker()
     await _step(session, state, 0, 0.88)
     await _step(session, state, 10, 0.95)  # kembali normal sebelum delay
-    created, _ = await _step(session, state, 35, 0.88)
+    created = await _step(session, state, 35, 0.88)
     assert created == []
     assert session.alarms == []
 
@@ -144,21 +144,12 @@ async def test_hysteresis_keeps_alarm_inside_deadband_and_clears_after_off_delay
 
 
 @pytest.mark.asyncio
-async def test_critical_alarm_produces_telegram_report_and_recovery():
+async def test_critical_alarm_is_stored_and_can_return_to_warning():
     session, state = FakeSession(), AlarmTracker()
     await _step(session, state, 0, 0.80)
-    _, notices = await _step(session, state, 30, 0.80)
-    assert [(n.action, n.key) for n in notices] == [("report", "alarm:PM-X:power_factor")]
-    assert "Meter X (PM-X)" in notices[0].text
+    created = await _step(session, state, 30, 0.80)
+    assert [alarm.severity for alarm in created] == ["critical"]
 
-    # Turun ke warning -> notifikasi pulih dari kondisi kritis.
-    _, notices = await _step(session, state, 60, 0.88)
-    assert [(n.action, n.key) for n in notices] == [("resolve", "alarm:PM-X:power_factor")]
-
-
-@pytest.mark.asyncio
-async def test_warning_alarm_is_not_reported_to_telegram():
-    session, state = FakeSession(), AlarmTracker()
-    await _step(session, state, 0, 0.88)
-    _, notices = await _step(session, state, 30, 0.88)
-    assert all(n.action == "resolve" for n in notices)
+    # Turun ke warning tetap memperbarui alarm tersimpan tanpa notifikasi eksternal.
+    await _step(session, state, 60, 0.88)
+    assert session.alarms[0].severity == "warning"

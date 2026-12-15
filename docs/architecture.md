@@ -23,7 +23,7 @@ Frontend (Next.js) <--> Backend API (FastAPI) : REST request/response + WebSocke
                                    v
                          PostgreSQL + TimescaleDB
                          devices, readings, phase_readings,
-                         users, audit_log, notification_state,
+                         users, audit_log,
                          continuous aggregates
 ```
 
