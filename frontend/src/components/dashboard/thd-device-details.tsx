@@ -25,7 +25,7 @@ export function ThdDeviceDetails({
   return (
     <Card className="mt-4">
       <CardHeader
-        title="Detail THD per Power Meter"
+        title={<span className="uppercase">Detail THD per Power Meter</span>}
         subtitle="Pilih titik/lokasi untuk melihat detail meter"
       />
       <CardContent>
@@ -83,7 +83,7 @@ export function ThdDeviceDetails({
 
         {selectedLocation && selectedDevices.length > 0 ? (
           <div className="mt-4">
-            <h4 className="mb-2 text-sm font-semibold text-stone-900">
+            <h4 className="mb-2 text-sm font-semibold uppercase text-stone-900">
               {selectedLocation} · {selectedDevices.length} power meter
             </h4>
             <div className="overflow-x-auto">

@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Download } from "lucide-react";
+import { Activity, Check, ChevronDown, Download } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { PowerChart } from "@/components/dashboard/power-chart";
+import {
+  HISTORY_SERIES,
+  PowerChart,
+  type ChartSeries,
+} from "@/components/dashboard/power-chart";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { DataState } from "@/components/ui/data-state";
 import { DemoDataNotice } from "@/components/ui/demo-data-notice";
@@ -23,7 +27,6 @@ import {
 import { DEMO_MODE } from "@/lib/demo-mode";
 import { formatNumber } from "@/lib/format";
 import { generateProfileForRange } from "@/lib/mock-data";
-import { POWER_QUALITY_SERIES } from "@/components/dashboard/power-chart";
 import type { TimeSeriesPoint } from "@/lib/types";
 import { PLANT_TIME_ZONE, plantDate, plantDayBoundary } from "@/lib/time";
 
@@ -39,6 +42,10 @@ function rangeDayCount(from: string, to: string): number {
 
 export default function HistoryPage() {
   const now = new Date();
+  const [selectedSeries, setSelectedSeries] = useState<ChartSeries>(
+    HISTORY_SERIES[2],
+  );
+  const [parameterMenuOpen, setParameterMenuOpen] = useState(false);
   const [range, setRange] = useState({
     from: isoDate(new Date(now.getTime() - 86_400_000)),
     to: isoDate(now),
@@ -155,6 +162,10 @@ export default function HistoryPage() {
   const avg = mean(values("power"));
   const avgApparent = mean(values("apparentPower"));
   const avgPf = avg !== null && avgApparent ? avg / avgApparent : null;
+  const hasSelectedValues = data.some((point) => {
+    const value = point[selectedSeries.key];
+    return typeof value === "number" && Number.isFinite(value);
+  });
   const pageCount = Math.max(1, Math.ceil(data.length / pageSize));
   const visiblePage = Math.min(page, pageCount - 1);
   const pageRows = data.slice(
@@ -210,23 +221,104 @@ export default function HistoryPage() {
 
       <Card>
         <CardHeader
-          title="Konsumsi Daya"
-          subtitle={`${range.from} s/d ${range.to} - ${data.length} titik data`}
+          title={
+            <span className="text-base font-bold uppercase tracking-wide">
+              Grafik {selectedSeries.label}
+            </span>
+          }
+          subtitle={`${selectedSeries.unit ? `${selectedSeries.unit} · ` : ""}${range.from} s/d ${range.to} - ${data.length} titik data`}
           action={
-            <DateRangePicker
-              onChange={(nextRange) => {
-                setPage(0);
-                setRange(nextRange);
-              }}
-            />
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label={`Pilih parameter grafik, saat ini ${selectedSeries.label}`}
+                  aria-expanded={parameterMenuOpen}
+                  aria-haspopup="listbox"
+                  aria-controls="history-chart-parameters"
+                  onClick={() => setParameterMenuOpen((open) => !open)}
+                  className="inline-flex min-w-52 items-center justify-between gap-3 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-left text-xs font-medium text-stone-700 shadow-sm transition-colors hover:border-brand-400 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700"
+                >
+                  <span className="inline-flex min-w-0 items-center gap-2">
+                    <Activity className="h-4 w-4 shrink-0 text-brand-700" aria-hidden />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="text-[10px] font-normal uppercase tracking-wide text-stone-500">
+                        Parameter grafik
+                      </span>
+                      <span className="truncate">
+                        {selectedSeries.label}{selectedSeries.unit ? ` · ${selectedSeries.unit}` : ""}
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-stone-400 transition-transform ${parameterMenuOpen ? "rotate-180" : ""}`}
+                    aria-hidden
+                  />
+                </button>
+                {parameterMenuOpen ? (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setParameterMenuOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div
+                      id="history-chart-parameters"
+                      role="listbox"
+                      aria-label="Pilih parameter grafik"
+                      className="absolute right-0 z-50 mt-2 max-h-80 w-64 overflow-y-auto rounded-lg border border-stone-200 bg-white p-1 shadow-lg"
+                    >
+                      {HISTORY_SERIES.map((series) => {
+                        const selected = series.key === selectedSeries.key;
+                        return (
+                          <button
+                            key={series.key}
+                            type="button"
+                            role="option"
+                            aria-selected={selected}
+                            onClick={() => {
+                              setSelectedSeries(series);
+                              setParameterMenuOpen(false);
+                            }}
+                            className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 ${
+                              selected
+                                ? "bg-brand-50 font-medium text-brand-900"
+                                : "text-stone-700"
+                            }`}
+                          >
+                            <span>{series.label}</span>
+                            <span className="inline-flex items-center gap-2 text-xs text-stone-500">
+                              {series.unit || "—"}
+                              {selected ? <Check className="h-4 w-4 text-brand-700" aria-hidden /> : null}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : null}
+              </div>
+              <DateRangePicker
+                onChange={(nextRange) => {
+                  setPage(0);
+                  setRange(nextRange);
+                }}
+              />
+            </div>
           }
         />
         <CardContent>
-          <PowerChart
-            data={data}
-            series={POWER_QUALITY_SERIES}
-            xAxisMode={isDailyRange ? "date" : "time"}
-          />
+          {hasSelectedValues ? (
+            <PowerChart
+              data={data}
+              series={[selectedSeries]}
+              xAxisMode={isDailyRange ? "date" : "time"}
+            />
+          ) : (
+            <div className="flex h-[280px] items-center justify-center rounded-lg border border-dashed border-stone-200 px-4 text-center text-sm text-stone-500">
+              Tidak ada data {selectedSeries.label} pada rentang tanggal ini.
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -251,7 +343,7 @@ export default function HistoryPage() {
 
       <Card className="mt-4">
         <CardHeader
-          title="Data Historis"
+          title={<span className="uppercase">Data Historis</span>}
           subtitle="Pembacaan meter incoming pada rentang terpilih"
           action={
             <button
@@ -272,7 +364,7 @@ export default function HistoryPage() {
             <>
               <div className="max-h-[480px] overflow-auto">
                 <table className="w-full min-w-[960px] text-left text-xs">
-                  <thead className="sticky top-0 bg-stone-50 text-stone-500">
+                  <thead className="sticky top-0 bg-stone-50 text-stone-500 uppercase">
                     <tr>
                       <th className="px-2 py-2 font-medium">Waktu</th>
                       <th className="px-2 py-2 text-right font-medium">V</th>

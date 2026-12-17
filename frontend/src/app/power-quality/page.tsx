@@ -1,30 +1,187 @@
 "use client";
 
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, TriangleAlert, Waves } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { RealtimeConnectionBanner } from "@/components/dashboard/realtime-connection-banner";
 import { PhaseDeviceDetails } from "@/components/dashboard/phase-device-details";
 import { ThdDeviceDetails } from "@/components/dashboard/thd-device-details";
+import { PowerChart, THD_HISTORY_SERIES } from "@/components/dashboard/power-chart";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { DataState } from "@/components/ui/data-state";
+import { DateRangePicker, type RangePreset } from "@/components/ui/date-range-picker";
 import { DemoDataNotice } from "@/components/ui/demo-data-notice";
+import { getReadings } from "@/lib/api";
 import { getPanelsForDevices } from "@/lib/device-data";
+import { formatNumber } from "@/lib/format";
 import { useEMSData } from "@/lib/use-ems-data";
+import { plantDate, plantDayBoundary } from "@/lib/time";
 import {
   FREQUENCY_THRESHOLDS,
   THD_THRESHOLDS,
   frequencySeverity,
   thdSeverity,
 } from "@/lib/meter-models";
-import { formatNumber } from "@/lib/format";
-import type { Device } from "@/lib/types";
+import type { Device, TimeSeriesPoint } from "@/lib/types";
+
+type ThdHistorySample = {
+  location: string;
+  timestamp: string;
+  value: number;
+};
+
+function rangeDayCount(from: string, to: string): number {
+  const start = Date.parse(`${from}T00:00:00Z`);
+  const end = Date.parse(`${to}T00:00:00Z`);
+  return Math.floor((end - start) / 86_400_000) + 1;
+}
 
 export default function PowerQualityPage() {
   const { devices, loading, error, isDemo, realtimeStatus } = useEMSData();
+  const [historyRange, setHistoryRange] = useState({
+    from: plantDate(new Date(Date.now() - 86_400_000)),
+    to: plantDate(new Date()),
+    preset: "24h" as RangePreset,
+  });
+  const [thdHistory, setThdHistory] = useState<ThdHistorySample[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const thdMeters = devices.filter((device) => device.capabilities.thdCurrent);
+  const thdMeterSignature = JSON.stringify(
+    thdMeters
+      .map(({ id, location }) => ({ id, location }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+  );
+  const thdMetersRef = useRef(thdMeters);
   const withTHD = devices.filter(
     (device) => device.status !== "offline" && device.capabilities.thdCurrent,
   );
   const panels = getPanelsForDevices(devices);
+  const panelsWithTHD = panels.filter((panel) =>
+    panel.devices.some((device) => device.capabilities.thdCurrent),
+  );
+  const isDailyHistoryRange = rangeDayCount(historyRange.from, historyRange.to) > 2;
+
+  useEffect(() => {
+    thdMetersRef.current = thdMeters;
+  }, [thdMeters]);
+
+  useEffect(() => {
+    let active = true;
+    const meters = thdMetersRef.current;
+    if (!historyRange.from || !historyRange.to || historyRange.from > historyRange.to) {
+      setHistoryError("Rentang tanggal tidak valid.");
+      setHistoryLoading(false);
+      setThdHistory([]);
+      return () => {
+        active = false;
+      };
+    }
+
+    if (meters.length === 0) {
+      setHistoryError(null);
+      setHistoryLoading(false);
+      setThdHistory([]);
+      return () => {
+        active = false;
+      };
+    }
+
+    setHistoryLoading(true);
+    setHistoryError(null);
+    const days = rangeDayCount(historyRange.from, historyRange.to);
+    const loadHistory = async () => {
+      try {
+        const samplesByMeter = await Promise.all(
+          meters.map(async (meter) => {
+            const readings = await getReadings({
+              from: plantDayBoundary(historyRange.from),
+              to: plantDayBoundary(historyRange.to, true),
+              bucket: days <= 2 ? "5m" : "1d",
+              device: meter.id,
+            });
+            return readings.flatMap((point) =>
+              point.thdCurrent === null
+                ? []
+                : [{
+                    location: meter.location,
+                    timestamp: point.timestamp,
+                    value: point.thdCurrent,
+                  }],
+            );
+          }),
+        );
+        if (active) setThdHistory(samplesByMeter.flat());
+      } catch (cause: unknown) {
+        if (active) {
+          setThdHistory([]);
+          setHistoryError(
+            cause instanceof Error ? cause.message : "Gagal memuat histori THD.",
+          );
+        }
+      } finally {
+        if (active) setHistoryLoading(false);
+      }
+    };
+
+    void loadHistory();
+    return () => {
+      active = false;
+    };
+  }, [historyRange.from, historyRange.to, thdMeterSignature]);
+
+  const thdHistoryByPanel = useMemo(() => {
+    const valuesByPanel = new Map<string, Map<string, number>>();
+    for (const sample of thdHistory) {
+      const byTimestamp = valuesByPanel.get(sample.location) ?? new Map<string, number>();
+      const currentMaximum = byTimestamp.get(sample.timestamp);
+      byTimestamp.set(
+        sample.timestamp,
+        currentMaximum === undefined
+          ? sample.value
+          : Math.max(currentMaximum, sample.value),
+      );
+      valuesByPanel.set(sample.location, byTimestamp);
+    }
+
+    return new Map(
+      [...valuesByPanel.entries()].map(([location, byTimestamp]) => {
+        const points: TimeSeriesPoint[] = [...byTimestamp.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([timestamp, thdCurrent]) => ({
+            timestamp,
+            label: timestamp,
+            power: null,
+            apparentPower: null,
+            reactivePower: null,
+            energy: null,
+            energyReactive: null,
+            energyApparent: null,
+            voltage: null,
+            current: null,
+            powerFactor: null,
+            frequency: null,
+            thdCurrent,
+          }));
+        return [location, points] as const;
+      }),
+    );
+  }, [thdHistory]);
+  const thdHistoryYAxisDomain = useMemo<[number, number]>(() => {
+    let maximum = 0;
+    for (const points of thdHistoryByPanel.values()) {
+      for (const point of points) {
+        if (point.thdCurrent !== null && Number.isFinite(point.thdCurrent)) {
+          maximum = Math.max(maximum, point.thdCurrent);
+        }
+      }
+    }
+    return [0, Math.max(1, Math.ceil(maximum * 1.1))];
+  }, [thdHistoryByPanel]);
+  const thdHistoryYAxisTicks = Array.from(
+    { length: thdHistoryYAxisDomain[1] + 1 },
+    (_, tick) => tick,
+  );
 
   const worst = withTHD.reduce<Device | null>(
     (acc, d) =>
@@ -106,8 +263,8 @@ export default function PowerQualityPage() {
 
       <Card className="mt-4">
         <CardHeader
-          title="Ringkasan THD per Panel"
-          subtitle="Nilai THD arus tertinggi pada tiap panel"
+          title={<span className="uppercase">Ringkasan THD Saat Ini per Panel</span>}
+          subtitle="Nilai THD arus tertinggi pada pembacaan terbaru tiap panel"
         />
         <CardContent>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-1 sm:gap-4">
@@ -172,7 +329,59 @@ export default function PowerQualityPage() {
 
       <Card className="mt-4">
         <CardHeader
-          title="Deviasi Frekuensi"
+          title={<span className="uppercase">Historis THD per Panel</span>}
+          subtitle="THD-I tertinggi dari meter berkapabilitas THD pada setiap panel"
+          action={
+            <DateRangePicker
+              onChange={(nextRange) => setHistoryRange(nextRange)}
+            />
+          }
+        />
+        <CardContent>
+          {historyLoading ? (
+            <p className="text-sm text-stone-500">Memuat histori THD...</p>
+          ) : historyError ? (
+            <p role="alert" className="text-sm text-red-700">{historyError}</p>
+          ) : panelsWithTHD.length === 0 ? (
+            <p className="text-sm text-stone-500">
+              Tidak ada power meter yang mendukung pembacaan THD.
+            </p>
+          ) : (
+            <div className="grid gap-4 xl:grid-cols-2">
+              {panelsWithTHD.map((panel) => {
+                const panelData = thdHistoryByPanel.get(panel.location) ?? [];
+                return (
+                  <div
+                    key={panel.location}
+                    className="rounded-lg border border-stone-200 p-3 sm:p-4"
+                  >
+                    <h3 className="mb-2 text-sm font-medium text-stone-900">
+                      <span className="uppercase">{panel.location}</span>
+                    </h3>
+                    {panelData.length > 0 ? (
+                      <PowerChart
+                        data={panelData}
+                        series={[THD_HISTORY_SERIES]}
+                        xAxisMode={isDailyHistoryRange ? "date" : "time"}
+                        yAxisDomain={thdHistoryYAxisDomain}
+                        yAxisTicks={thdHistoryYAxisTicks}
+                      />
+                    ) : (
+                      <p className="py-8 text-center text-sm text-stone-500">
+                        Tidak ada data THD pada rentang ini.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="mt-4">
+        <CardHeader
+          title={<span className="uppercase">Deviasi Frekuensi</span>}
           subtitle={`Toleransi ±${FREQUENCY_THRESHOLDS.warning} Hz dari nominal ${FREQUENCY_THRESHOLDS.nominal} Hz (IEC 61000-4-30)`}
         />
         <CardContent>

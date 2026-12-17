@@ -17,7 +17,9 @@ export function DeviceLocations({ panels }: { panels: MeterPanel[] }) {
   return (
     <div>
       <div className="mb-3">
-        <h2 className="text-sm font-semibold text-stone-900">Titik / Panel</h2>
+        <h2 className="text-sm font-semibold uppercase text-stone-900">
+          Titik / Panel
+        </h2>
         <p className="mt-0.5 text-xs text-stone-500">
           Pilih lokasi untuk melihat power meter dan statusnya.
         </p>
@@ -53,7 +55,7 @@ export function DeviceLocations({ panels }: { panels: MeterPanel[] }) {
                     className="h-4 w-4 shrink-0 text-brand-700"
                     aria-hidden
                   />
-                  <span className="truncate text-sm font-semibold text-stone-900">
+                  <span className="truncate text-sm font-semibold uppercase text-stone-900">
                     {panel.location}
                   </span>
                 </span>
@@ -85,7 +87,7 @@ export function DeviceLocations({ panels }: { panels: MeterPanel[] }) {
       {selectedPanel ? (
         <Card id="selected-location-devices" className="mt-4 overflow-hidden">
           <div className="border-b border-stone-200 px-4 py-3 sm:px-5">
-            <h3 className="text-sm font-semibold text-stone-900">
+            <h3 className="text-sm font-semibold uppercase text-stone-900">
               {selectedPanel.location}
             </h3>
             <p className="mt-0.5 text-xs text-stone-500">

@@ -24,7 +24,7 @@ export function PhaseDeviceDetails({
   return (
     <Card className="mt-4">
       <CardHeader
-        title="Detail Per Fasa"
+        title={<span className="uppercase">Detail Per Fasa</span>}
         subtitle="Pilih titik/lokasi untuk melihat nilai L1/L2/L3"
       />
       <CardContent>
@@ -105,7 +105,7 @@ function PhaseCard({ device }: { device: Device }) {
     <div className="rounded-lg border border-stone-200 p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-stone-900">
+          <p className="truncate text-sm font-semibold uppercase text-stone-900">
             {device.name}
           </p>
           <p className="truncate text-xs text-stone-500">
@@ -118,7 +118,7 @@ function PhaseCard({ device }: { device: Device }) {
       <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[620px] text-left text-xs">
           <thead>
-            <tr className="text-stone-500">
+            <tr className="text-stone-500 uppercase">
               <th className="py-1 pr-3 font-medium">Fasa</th>
               <th className="py-1 pr-3 text-right font-medium">V</th>
               <th className="py-1 pr-3 text-right font-medium">A</th>

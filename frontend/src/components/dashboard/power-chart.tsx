@@ -2,8 +2,8 @@
 
 import {
   Area,
-  AreaChart,
   CartesianGrid,
+  ComposedChart,
   Legend,
   Line,
   ResponsiveContainer,
@@ -101,15 +101,21 @@ export type ChartKey =
   | "power"
   | "apparentPower"
   | "reactivePower"
+  | "voltage"
+  | "current"
+  | "powerFactor"
+  | "frequency"
   | "energy"
   | "energyReactive"
-  | "energyApparent";
+  | "energyApparent"
+  | "thdCurrent";
 
 export interface ChartSeries {
   key: ChartKey;
   label: string;
   unit: string;
   color: string;
+  yAxisId?: "left" | "right";
   /** area = diisi, line = garis saja */
   variant?: "area" | "line";
   dashed?: boolean;
@@ -127,14 +133,40 @@ export const POWER_QUALITY_SERIES: ChartSeries[] = [
   { key: "reactivePower", label: "Daya Reaktif", unit: "kVAR", color: "#d98080", variant: "line" },
 ];
 
+export const HISTORY_SERIES: ChartSeries[] = [
+  { key: "voltage", label: "Tegangan", unit: "V", color: "#2563eb", variant: "area" },
+  { key: "current", label: "Arus", unit: "A", color: "#f97316", variant: "area" },
+  { key: "power", label: "Daya Aktif", unit: "kW", color: "#8d1c1c", variant: "area" },
+  { key: "reactivePower", label: "Daya Reaktif", unit: "kVAR", color: "#d98080", variant: "area" },
+  { key: "apparentPower", label: "Daya Semu", unit: "kVA", color: "#b04a4a", variant: "area" },
+  { key: "powerFactor", label: "Power Factor", unit: "", color: "#7c3aed", variant: "area" },
+  { key: "frequency", label: "Frekuensi", unit: "Hz", color: "#0891b2", variant: "area" },
+  { key: "energy", label: "Energi Aktif", unit: "kWh", color: "#16a34a", variant: "area" },
+  { key: "energyReactive", label: "Energi Reaktif", unit: "kVARh", color: "#65a30d", variant: "area" },
+  { key: "energyApparent", label: "Energi Semu", unit: "kVAh", color: "#ca8a04", variant: "area" },
+  { key: "thdCurrent", label: "THD Arus", unit: "%", color: "#be123c", variant: "area" },
+];
+
+export const THD_HISTORY_SERIES: ChartSeries = {
+  key: "thdCurrent",
+  label: "THD-I maksimum",
+  unit: "%",
+  color: "#8d1c1c",
+  variant: "area",
+};
+
 export function PowerChart({
   data,
   series,
   xAxisMode = "time",
+  yAxisDomain,
+  yAxisTicks,
 }: {
   data: TimeSeriesPoint[];
   series: ChartSeries[];
   xAxisMode?: "time" | "date" | "full-day";
+  yAxisDomain?: [number, number];
+  yAxisTicks?: number[];
 }) {
   const chartData = data
     .map((point) => ({
@@ -167,19 +199,16 @@ export function PowerChart({
       : firstTimestamp === lastTimestamp
         ? [firstTimestamp - 30 * 60 * 1000, lastTimestamp + 30 * 60 * 1000]
         : [firstTimestamp, lastTimestamp];
+  const hasRightYAxis = series.some((item) => item.yAxisId === "right");
 
   return (
     <div className="min-h-[280px] w-full min-w-0 h-[280px] sm:min-h-[320px] sm:h-[320px]">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+        <ComposedChart data={chartData} margin={{ top: 10, right: 8, left: 8, bottom: 8 }}>
           <defs>
-            <linearGradient id="powerFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#8d1c1c" stopOpacity={0.28} />
-              <stop offset="100%" stopColor="#8d1c1c" stopOpacity={0.02} />
-            </linearGradient>
-            <linearGradient id="apparentFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#b04a4a" stopOpacity={0.2} />
-              <stop offset="100%" stopColor="#b04a4a" stopOpacity={0.02} />
+            <linearGradient id="seriesFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={series[0]?.color ?? "#8d1c1c"} stopOpacity={0.28} />
+              <stop offset="100%" stopColor={series[0]?.color ?? "#8d1c1c"} stopOpacity={0.02} />
             </linearGradient>
           </defs>
           <CartesianGrid stroke="#e7e5e4" strokeDasharray="3 3" vertical={false} />
@@ -193,6 +222,7 @@ export function PowerChart({
                 : timeDomain
             }
             ticks={xAxisMode === "full-day" ? dayTicks : undefined}
+            height={spansMultipleDays ? 44 : 32}
             tickCount={6}
             tick={
               <XAxisTick
@@ -205,12 +235,30 @@ export function PowerChart({
             axisLine={false}
           />
           <YAxis
+            yAxisId="left"
+            domain={yAxisDomain}
+            allowDataOverflow={yAxisDomain !== undefined}
+            ticks={yAxisTicks}
+            interval={yAxisTicks ? 0 : undefined}
+            width={60}
             stroke="#78716c"
             fontSize={11}
             tickLine={false}
             axisLine={false}
             tickFormatter={(v: number) => `${v}`}
           />
+          {hasRightYAxis ? (
+            <YAxis
+              yAxisId="right"
+              orientation="right"
+              width={60}
+              stroke="#78716c"
+              fontSize={11}
+              tickLine={false}
+              axisLine={false}
+              tickFormatter={(v: number) => `${v}`}
+            />
+          ) : null}
           <Tooltip
             contentStyle={tooltipStyle}
             labelStyle={{ color: "#57534e" }}
@@ -254,9 +302,10 @@ export function PowerChart({
                 key={s.key}
                 type="monotone"
                 dataKey={s.key}
+                yAxisId={s.yAxisId ?? "left"}
                 stroke={s.color}
                 strokeWidth={2}
-                fill={s.key === "power" ? "url(#powerFill)" : "url(#apparentFill)"}
+                fill="url(#seriesFill)"
                 name={s.key}
                 dot={false}
               />
@@ -265,6 +314,7 @@ export function PowerChart({
                 key={s.key}
                 type="monotone"
                 dataKey={s.key}
+                yAxisId={s.yAxisId ?? "left"}
                 stroke={s.color}
                 strokeWidth={1.8}
                 strokeDasharray={s.dashed ? "4 3" : undefined}
@@ -273,7 +323,7 @@ export function PowerChart({
               />
             ),
           )}
-        </AreaChart>
+        </ComposedChart>
       </ResponsiveContainer>
     </div>
   );

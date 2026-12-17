@@ -21,8 +21,22 @@ import { formatNumber } from "@/lib/format";
 import { plantDate, plantDayBoundary } from "@/lib/time";
 
 const OVERVIEW_SERIES = [
-  { key: "power" as const, label: "Daya Aktif", unit: "kW", color: "#8d1c1c", variant: "area" as const },
-  { key: "energy" as const, label: "Energy", unit: "kWh", color: "#0a0a0a", variant: "line" as const, dashed: true },
+  {
+    key: "power" as const,
+    label: "Daya Aktif",
+    unit: "kW",
+    color: "#8d1c1c",
+    variant: "area" as const,
+  },
+  {
+    key: "energy" as const,
+    label: "Energy",
+    unit: "kWh",
+    color: "#0a0a0a",
+    variant: "line" as const,
+    dashed: true,
+    yAxisId: "right" as const,
+  },
 ];
 
 // "Hari ini" = tanggal WIB, sama dengan backend.
@@ -147,7 +161,7 @@ export default function OverviewPage() {
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader
-            title="Profil Konsumsi 24 Jam"
+            title={<span className="uppercase">Profil Konsumsi 24 Jam</span>}
             subtitle={`Daya (kW) dan energy kumulatif (kWh) - ${profileIsDemo ? "profil simulasi" : "meter incoming"}`}
           />
           <CardContent>
@@ -161,7 +175,7 @@ export default function OverviewPage() {
 
         <Card>
           <CardHeader
-            title="Distribusi Beban"
+            title={<span className="uppercase">Distribusi Beban</span>}
             subtitle="Kontribusi daya per device"
           />
           <CardContent>
@@ -172,7 +186,7 @@ export default function OverviewPage() {
 
       <Card className="mt-4">
         <CardHeader
-          title="Status Device"
+          title={<span className="uppercase">Status Device</span>}
           subtitle="Ringkasan kondisi semua power meter"
         />
         <CardContent>
